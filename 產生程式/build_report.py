@@ -197,7 +197,7 @@ button{font:inherit;cursor:pointer}
 .back:disabled{background:#cfd8e3;cursor:default}
 .crumb{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:.85rem;color:var(--mu2)}
 .crumb a{color:var(--ink);text-decoration:underline;cursor:pointer}.crumb b{color:var(--ink)}.crumb i{font-style:normal;color:#bbb;margin:0 2px}
-main{max-width:1280px;margin:0 auto;padding:22px 28px 60px}
+main{max-width:none;margin:0;padding:22px 32px 60px}
 h2{font-size:2rem;line-height:1.2;font-weight:800;letter-spacing:-.02em;margin:6px 0 4px}
 h3{font-size:1.2rem;font-weight:800;margin:28px 0 12px}
 .lead{color:var(--mu);margin:0 0 18px}
@@ -249,7 +249,8 @@ th.c1,td.c1{position:sticky;left:0;background:#fff}th.c1{z-index:2}tr.tot td.c1{
 """
 
 NORDIC_JS = r"""
-const D=JSON.parse(document.getElementById('data').textContent);
+const D=window.PXDATA;
+const MOB=document.body.classList.contains('mob');
 const S=D.stores,SM=Object.fromEntries(S.map(s=>[s.c,s])),PH=D.photos,NT=D.notes,M=D.meta,WK=M.weeks,WM=Object.fromEntries(WK.map(w=>[w.k,w]));
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const so=o=>o.replace('營業所',''),md=d=>d.slice(5).replace('-','/'),WD='日一二三四五六',wd=d=>WD[new Date(d+'T00:00').getDay()];
@@ -296,6 +297,27 @@ function sel(st){return S.filter(s=>{
  if(st.st){const t=stOf(s,W);if(st.st==='尚缺'){if(!(t==='1次'||t==='未到'))return false}else if(t!==st.st)return false}
  return true})}
 const pc=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—';
+// ---- 照片全螢幕（左右滑動切換） ----
+let ZL=[],ZI=0;
+function zShow(){const z=$('#zoom');if(!z)return;z.querySelector('img').src=ZL[ZI].src;z.querySelector('.zc').textContent=(ZI+1)+' / '+ZL.length+'　'+(ZL[ZI].closest('.pc')?.querySelector('.cap')?.innerText.replace(/\n/g,' ')||'')}
+function zStep(k){ZI=(ZI+k+ZL.length)%ZL.length;zShow()}
+function openZoom(im){ZL=[...document.querySelectorAll('.pc img')];ZI=ZL.indexOf(im);const z=document.createElement('div');z.id='zoom';
+ z.innerHTML='<img alt=""><button class="zx" aria-label="關閉">✕</button><button class="zp" aria-label="上一張">‹</button><button class="zn" aria-label="下一張">›</button><div class="zc"></div>';
+ let sx=null;z.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
+ z.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>40)zStep(dx<0?1:-1)});
+ z.onclick=e=>{if(e.target.closest('.zp'))zStep(-1);else if(e.target.closest('.zn'))zStep(1);else if(e.target.closest('.zx')||e.target===z)z.remove()};
+ document.body.appendChild(z);zShow()}
+// ---- 手機版卡片 ----
+function mOff(A,B,c){return '<div class="mo">'+[...M.offices,''].map(o=>{const a=A.filter(s=>!o||s.o===o),b=B.filter(s=>!o||s.o===o),ad=c(a,'已到'),oo=o||'';
+ const nn=a.reduce((t,s)=>t+wNt(s.c,W).length,0),np=a.reduce((t,s)=>t+wPh(s.c,W).length,0);
+ return `<div class="moc ${o?'':'tot'}"><div class="mh">${o?ln(so(o)+'營業所',{v:'list',lv:'A',o}):'<b>全部合計</b>'}<span class="mp">A級 ${pc(ad,a.length)}</span></div><div class="pbar w"><i style="width:${a.length?ad/a.length*100:0}%"></i></div>
+ <div class="mr"><span class="k">A級</span>已到 ${ln(ad,{v:'list',lv:'A',o:oo,st:'已到'})} / ${ln(a.length,{v:'list',lv:'A',o:oo})}<span class="d">未到 ${ln(a.length-ad,{v:'list',lv:'A',o:oo,st:'未到'})}</span></div>
+ <div class="mr"><span class="k">B級</span>達成 ${ln(c(b,'達成'),{v:'list',lv:'B',o:oo,st:'達成'})} / ${ln(b.length,{v:'list',lv:'B',o:oo})}<span class="d">1次 ${ln(c(b,'1次'),{v:'list',lv:'B',o:oo,st:'1次'})}・未到 ${ln(c(b,'未到'),{v:'list',lv:'B',o:oo,st:'未到'})}・密集 ${ln(c(b,'密集')+c(b,'密集風險'),{v:'list',lv:'B',o:oo,st:c(b,'密集')?'密集':'密集風險'})}</span></div>
+ <div class="mr"><span class="k">本週</span>備註 ${ln(nn,{v:'notes',o:oo})}<span class="d">冰箱照 ${ln(np,{v:'photos',o:oo})}</span></div></div>`}).join('')+'</div>'}
+function mList(L,isA){const days=wkDays(W);return '<div class="ml">'+L.map(s=>{const t=stOf(s,W),nt=wNt(s.c,W),ds=moDays(s,W),npx=wPh(s.c,W).length;
+ return `<div class="mc" data-go='${esc(JSON.stringify({v:'store',c:s.c}))}'><div class="mt"><b>${esc(s.n)}</b>${tag(t)}</div><div class="ms">${so(s.o)}・${esc(s.m)}　12月 ${ds.length} 天${npx?`・📷 ${npx}`:''}</div>`+
+ (isA?`<div class="md">${days.map(d=>`<span class="dot ${s.p[d]?'y':'n'}">${WD[new Date(d+'T00:00').getDay()]}</span>`).join('')}</div>`:`<div class="ms">${ds.map(md).join('、')||'12 月尚無巡補'}（${new Set(ds.map(monOf)).size} 週）</div>`)+
+ (nt.length?`<div class="mn">📝 ${esc(nt[nt.length-1].t.replace(/\s+/g,' ').slice(0,60))}${nt.length>1?`（+${nt.length-1}）`:''}</div>`:'')+'</div>'}).join('')+'</div>'}
 // ---- 畫面 ----
 function vHome(){
  const A=S.filter(s=>s.lv==='A'),B=S.filter(s=>s.lv==='B'),c=(L,t)=>L.filter(s=>stOf(s,W)===t).length;
@@ -312,6 +334,7 @@ function vHome(){
  h+=`<div class="sub2">本週 A 級訪員備註 ${ln(nn,{v:'notes'})} 則　·　冰箱照 ${ln(np,{v:'photos'})} 張</div>`;
  h+='<h3>A 級每日到店家數</h3><div class="days">'+wkDays(W).map(d=>{const n=A.filter(s=>s.p[d]).length,f=d>M.asofd,out=!inW(d,W);
   return `<div class="day ${f||out?'fut':''}"><div class="w">${md(d)}（${wd(d)}）</div><div class="n">${out?'<small>非12月</small>':f?'—':ln(n,{v:'list',lv:'A',d})}</div></div>`}).join('')+'</div>';
+ if(MOB){h+='<h3>營業所彙總</h3>'+mOff(A,B,c);return h}
  h+='<h3>營業所彙總</h3><div class="tw"><table><thead><tr><th class="c1">營業所</th><th class="n">A級家數</th><th class="n">已到</th><th class="n">未到</th><th>A級達成率</th><th class="n">備註</th><th class="n">冰箱照</th><th class="n">B級家數</th><th class="n">達成</th><th class="n">密集</th><th class="n">密集風險</th><th class="n">1次</th><th class="n">未到</th><th>B級達成率</th></tr></thead><tbody>';
  const row=(o,lab,cls)=>{const a=A.filter(s=>!o||s.o===o),b=B.filter(s=>!o||s.o===o),ad=c(a,'已到'),bo=c(b,'達成');
   const np=a.reduce((t,s)=>t+wPh(s.c,W).length,0),nn=a.reduce((t,s)=>t+wNt(s.c,W).length,0),oo=o||'';
@@ -336,6 +359,7 @@ function vList(st){
  if(st.m)h+=`<div class="fl"><span class="lb">負責人</span><button class="pill on" data-go='${esc(JSON.stringify({...st,m:''}))}'>${esc(st.m)} ✕</button></div>`;
  h+=`<div class="cnt">共 <b>${L.length}</b> 家　·　點列看門市明細，點負責人看他負責的店</div>`;
  if(!L.length)return h+'<div class="empty">目前條件下沒有門市</div>';
+ if(MOB)return h+mList(L,isA);
  const days=wkDays(W);
  if(isA){h+='<div class="tw"><table><thead><tr><th class="c1">店名</th><th>營業所</th><th>負責人</th><th>狀態</th>'+days.map(d=>`<th>${md(d)}</th>`).join('')+'<th class="n">12月次數</th><th class="n">冰箱照</th><th>訪員備註（本週）</th><th>巡補人員</th></tr></thead><tbody>';
   h+=L.map(s=>{const wd_=days.filter(d=>s.p[d]),ppl=[...new Set(wd_.flatMap(d=>s.p[d]))].join('、'),nt=wNt(s.c,W);
@@ -379,25 +403,64 @@ function vNotes(st){const all=[];Object.entries(NT).forEach(([c,L])=>L.forEach(x
 function vRules(){return '<h2>規則與假設</h2><div class="note"><ul>'+M.rules.map(r=>`<li>${r}</li>`).join('')+'</ul></div>'}
 function render(){const st=dec(location.hash);CUR=st;W=WM[st.w];track(location.hash||enc(st));
  const V={home:vHome,list:vList,store:vStore,photos:vPhotos,notes:vNotes,rules:vRules}[st.v]||vHome;$('main').innerHTML=V(st);
- document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.v&&(b.dataset.st||'')===(st.st||'')));
+ document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.v&&(b.dataset.st||'')===(st.st||'')&&(!b.dataset.lv||b.dataset.lv===(st.lv||'A'))));
  document.querySelectorAll('.wsel button').forEach(b=>b.classList.toggle('on',b.dataset.w===st.w));
  $('.back').disabled=STK.length<2;
  $('.crumb').innerHTML=STK.map((h,i)=>i===STK.length-1?`<b>${esc(label(dec(h)))}</b>`:`<a data-i="${i}">${esc(label(dec(h)))}</a>`).join('<i>›</i>');
  window.scrollTo(0,0)}
 document.addEventListener('click',e=>{
- const im=e.target.closest('.pc img');if(im){const z=document.createElement('div');z.id='zoom';z.innerHTML=`<img src="${im.src}">`;z.onclick=()=>z.remove();document.body.appendChild(z);return}
+ const im=e.target.closest('.pc img');if(im){openZoom(im);return}
  const a=e.target.closest('.crumb a');if(a){const i=+a.dataset.i;history.go(i-(STK.length-1));return}
  const ws=e.target.closest('.wsel button');if(ws){go({...CUR,w:ws.dataset.w,d:''});return}
  const nv=e.target.closest('.nav button');if(nv){go({v:nv.dataset.v,lv:nv.dataset.lv||'',st:nv.dataset.st||''});return}
  const g=e.target.closest('[data-go]');if(g){e.stopPropagation();go(JSON.parse(g.dataset.go))}});
 $('.back').onclick=()=>{if(STK.length>1)history.back()};
 $('.brand').onclick=()=>go({v:'home'});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){const z=$('#zoom');if(z)z.remove();else if(STK.length>1)history.back()}});
+document.addEventListener('keydown',e=>{const z=$('#zoom');if(z&&e.key==='ArrowRight')zStep(1);else if(z&&e.key==='ArrowLeft')zStep(-1);else if(e.key==='Escape'){if(z)z.remove();else if(STK.length>1)history.back()}});
 window.addEventListener('hashchange',render);
 if(!location.hash){STK=[];history.replaceState(null,'',enc(CUR))}render();
 """
 
 NORDIC_CSS += """
+#zoom{flex-direction:column}#zoom button{position:absolute;border:0;background:rgba(255,255,255,.15);color:#fff;width:48px;height:48px;border-radius:50%;font-size:1.6rem;cursor:pointer}
+#zoom .zx{top:14px;right:14px;font-size:1.1rem}#zoom .zp{left:12px;top:50%}#zoom .zn{right:12px;top:50%}
+#zoom .zc{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#ddd;font-size:.85rem;padding:0 60px}
+.vsw{border:2px solid var(--ink);background:var(--yel);color:var(--ink);border-radius:64px;padding:6px 14px;font-weight:800;font-size:.85rem;text-decoration:none;white-space:nowrap}
+.mtip{display:none;background:var(--yel);padding:10px 16px;font-weight:700;align-items:center;gap:10px}.mtip a{color:var(--ink)}
+@media (max-width:767px){body:not(.mob) .mtip{display:flex}}
+/* ===== 手機版 ===== */
+body.mob{font-size:16px;padding-bottom:72px}
+body.mob main{padding:14px 14px 30px}
+body.mob h2{font-size:1.4rem}body.mob h2 .wl{display:block;font-size:.9rem;margin-top:2px}
+body.mob h3{font-size:1.1rem;margin:22px 0 10px}
+body.mob .lead{font-size:.85rem}
+body.mob .bar1{padding:10px 14px;gap:8px}body.mob .bar1 .meta{width:100%;order:9;font-size:.75rem}
+body.mob .bar2{padding:6px 14px 8px;flex-wrap:nowrap}
+body.mob .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding-bottom:env(safe-area-inset-bottom,0)}
+body.mob .nav button{border:0;border-radius:0;min-height:58px;font-size:.78rem;padding:6px 2px;line-height:1.2;background:#fff}
+body.mob .nav button.on{background:#fff;color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
+body.mob .nav button i{display:block;font-style:normal;font-size:1.25rem}
+body.mob .wsel,body.mob .fl{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
+body.mob .wsel::-webkit-scrollbar,body.mob .fl::-webkit-scrollbar{display:none}
+body.mob .wsel button,body.mob .pill{min-height:44px;white-space:nowrap;flex:none}
+body.mob .fl .lb,body.mob .wsel .lb{flex:none;min-width:auto;white-space:nowrap}
+body.mob .back{min-height:44px;flex:none}
+body.mob .crumb{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+body.mob .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}body.mob .kpi{padding:14px}body.mob .kpi .v{font-size:1.7rem}
+body.mob .kpi:first-child{grid-column:1/-1}
+body.mob .days{grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:4px}
+body.mob .day{padding:8px 2px;text-align:center;border-radius:10px}body.mob .day .w{font-size:.62rem}body.mob .day .n{font-size:1.05rem}
+body.mob .sc{grid-template-columns:1fr}body.mob .wk{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}body.mob .wk div{padding:6px 2px;font-size:.62rem}
+body.mob .ph{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}body.mob .pc img{height:170px}
+body.mob .ln{min-height:32px;display:inline-flex;align-items:center}
+.mo,.ml{display:grid;gap:10px}
+.moc,.mc{background:var(--gray);border-radius:14px;padding:12px 14px}.moc.tot{background:#e8eef6}
+.moc .mh{display:flex;justify-content:space-between;align-items:center;font-size:1.02rem}.moc .mp{font-weight:800;color:var(--blue)}
+.pbar.w{width:100%;margin:8px 0}
+.mr{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:.9rem;padding:2px 0}.mr .k{background:#fff;border-radius:6px;padding:0 6px;font-size:.75rem;font-weight:800}.mr .d{margin-left:auto;color:var(--mu)}
+.mc{cursor:pointer}.mc:active{background:#e6e6e6}.mc .mt{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:1.02rem}
+.mc .ms{color:var(--mu);font-size:.85rem;margin-top:2px}.mc .md{display:flex;gap:4px;margin-top:8px}.mc .md .dot{width:30px;height:30px;line-height:30px}
+.mc .mn{margin-top:8px;background:#fffbe0;border-radius:8px;padding:6px 8px;font-size:.85rem}
 .wsel{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.wsel .lb{font-size:.8rem;font-weight:800;color:var(--mu)}
 .wsel button{border:2px solid var(--blue);background:#fff;color:var(--blue);border-radius:64px;padding:6px 14px;font-weight:800;font-size:.85rem}
 .wsel button.on{background:var(--blue);color:#fff}.wsel button .now{background:var(--yel);color:var(--ink);border-radius:99px;font-size:.7rem;padding:1px 6px;margin-left:6px}
@@ -469,20 +532,39 @@ def render_nordic(A, B, photos, notes, offices, outdir, m1, asof_ts, rng, cov):
     meta = dict(asof=asof_ts[:16], asofd=iso(asof), mend=iso(m_end), offices=offices, rules=rules, weeks=weeks)
     data = json.dumps(dict(stores=stores, photos=ph, notes=nt, meta=meta), ensure_ascii=False).replace('</', '<\\/')
     gen = dt.datetime.now().strftime('%Y/%m/%d %H:%M')
-    nav = [('home', '總覽', '', ''), ('list', '未到A級點', 'A', '未到'), ('notes', '訪員備註', '', ''), ('photos', '冰箱照', '', ''), ('rules', '規則與假設', '', '')]
+    with open(os.path.join(outdir, 'data.js'), 'w', encoding='utf-8') as f:
+        f.write('window.PXDATA=' + data + ';\n')
+    with open(os.path.join(outdir, 'app.js'), 'w', encoding='utf-8') as f:
+        f.write(NORDIC_JS)
+    with open(os.path.join(outdir, 'app.css'), 'w', encoding='utf-8') as f:
+        f.write(NORDIC_CSS)
+    stamp = dt.datetime.now().strftime('%Y%m%d%H%M')   # 讓瀏覽器抓新版
     wbtn = ''.join(f'<button data-w="{w["k"]}">{w["short"]}{"<span class=now>本週</span>" if w["cur"] else ""}</button>' for w in weeks)
-    page = (f'<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<meta name="robots" content="noindex, nofollow">'
-            f'<title>全聯A/B級巡補週進度 {m1:%Y/%m} {VER}</title><style>{NORDIC_CSS}</style></head><body>'
-            f'<div class="top"><div class="bar1"><span class="brand">全聯巡補週進度</span><span class="vp">{VER}｜{gen}</span>'
-            f'<span class="meta">資料截至 {esc(asof_ts[:16])}</span><span class="sp"></span><div class="nav">'
-            + ''.join(f'<button data-v="{v}" data-lv="{lv}" data-st="{st}">{t}</button>' for v, t, lv, st in nav) +
-            f'</div></div><div class="bar2"><div class="wsel"><span class="lb">週別</span>{wbtn}</div><span class="sp"></span></div>'
-            '<div class="bar2"><button class="back">← 返回上一步</button><div class="crumb"></div></div></div>'
-            f'<main></main><script type="application/json" id="data">{data}</script><script>{NORDIC_JS}</script></body></html>')
+
+    def shell(mob):
+        if mob:
+            nav = [('home', '🏠', '總覽', '', ''), ('list', '🔴', '未到A級', 'A', '未到'), ('list', '🅱️', 'B級', 'B', ''), ('notes', '📝', '備註', '', ''), ('photos', '📷', '照片', '', '')]
+            navh = ''.join(f'<button data-v="{v}" data-lv="{lv}" data-st="{st}"><i>{ic}</i>{t}</button>' for v, ic, t, lv, st in nav)
+            sw = '<a class="vsw" href="index.html" onclick="this.href=\'index.html\'+location.hash">💻 電腦版</a>'
+            rules = '<button class="pill" data-go=\'{"v":"rules"}\'>規則</button>'
+        else:
+            nav = [('home', '總覽', '', ''), ('list', '未到A級點', 'A', '未到'), ('notes', '訪員備註', '', ''), ('photos', '冰箱照', '', ''), ('rules', '規則與假設', '', '')]
+            navh = ''.join(f'<button data-v="{v}" data-lv="{lv}" data-st="{st}">{t}</button>' for v, t, lv, st in nav)
+            sw = '<a class="vsw" href="m.html" onclick="this.href=\'m.html\'+location.hash">📱 手機版</a>'
+            rules = ''
+        tip = '' if mob else '<div class="mtip">📱 用手機看嗎？<a href="m.html" onclick="this.href=\'m.html\'+location.hash">切換手機版</a></div>'
+        return (f'<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+                f'<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0058a3">'
+                f'<title>全聯巡補週進度{"（手機版）" if mob else ""} {VER}</title><link rel="stylesheet" href="app.css?v={stamp}"></head><body{" class=mob" if mob else ""}>'
+                f'{tip}<div class="top"><div class="bar1"><span class="brand">全聯巡補週進度</span><span class="vp">{VER}</span>'
+                f'<span class="meta">資料截至 {esc(asof_ts[:16])}｜產出 {gen}</span><span class="sp"></span>{rules}{sw}<div class="nav">{navh}</div></div>'
+                f'<div class="bar2"><div class="wsel"><span class="lb">週別</span>{wbtn}</div></div>'
+                '<div class="bar2"><button class="back">← 返回</button><div class="crumb"></div></div></div>'
+                f'<main></main><script src="data.js?v={stamp}"></script><script src="app.js?v={stamp}"></script></body></html>')
+    for name, mob in (('index.html', False), ('m.html', True)):
+        with open(os.path.join(outdir, name), 'w', encoding='utf-8') as f:
+            f.write(shell(mob))
     fn = os.path.join(outdir, 'index.html')
-    with open(fn, 'w', encoding='utf-8') as f:
-        f.write(page)
     return fn, weeks
 
 
