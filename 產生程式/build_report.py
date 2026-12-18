@@ -97,6 +97,7 @@ def extract_photos(p, outdir, wk0, wk1, seen):
     R = rows_of(p)
     h0 = [str(x or '').strip() for x in R[0]]; h1 = [str(x or '').strip() for x in R[1]]
     fcol = next(i for i, x in enumerate(h1) if '啤酒」冰箱' in x)
+    h0 = [('打卡時間' if (x == '回報時間' and '打卡時間' not in h0) else x) for x in h0]  # 有的匯出欄名是「回報時間」
     ci = {k: h0.index(k) for k in ('店家', '店家代碼', '業務員', '營業所/課', '打卡時間')}
     z = zipfile.ZipFile(p)
     dr = [n for n in z.namelist() if re.match(r'xl/drawings/drawing\d+\.xml$', n)]
@@ -484,6 +485,7 @@ def extract_notes(p, d0, d1):
         ncol = next((i for i, x in enumerate(h0) if x == '備註'), None)
     if ncol is None:
         return []
+    h0 = [('打卡時間' if (x == '回報時間' and '打卡時間' not in h0) else x) for x in h0]  # 有的匯出欄名是「回報時間」
     ci = {k: h0.index(k) for k in ('店家代碼', '業務員', '打卡時間')}
     out = []
     for r in R[2:]:
