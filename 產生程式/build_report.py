@@ -459,28 +459,51 @@ function mSel(st,mo){return S.filter(s=>(!st.lv||s.lv===st.lv)&&(!st.o||s.o===st
 function mCell(L,narrow){return L.map(([m,c])=>`<span class="ac">${c.split('').map(k=>`<i class="k-${k}">${k}</i>`).join('')}${narrow?'':`<small>${esc(m)}</small>`}</span>`).join('')}
 function vMonth(st){
  const mo=st.mo&&MOS.includes(st.mo)?st.mo:MOS[MOS.length-1];if(!mo)return '<div class="empty">沒有資料</div>';
- const days=moDaysOf(mo),L=mSel(st,mo),mm=+mo.slice(5);
- let h=`<h2>月總覽　<span class="wl">${mo.slice(0,4)} 年 ${mm} 月</span></h2><p class="lead">每列一家門市，日期由左到右；格子顯示那天去的訪員與工作（同一天 2 位以上訪員都列出）。資料截至 ${M.asof}　·　點格子看門市明細</p>`;
+ const days=moDaysOf(mo),L=mSel(st,mo),mm=+mo.slice(5),TD=M.asofd;
+ const ppl={};S.filter(s=>(!st.lv||s.lv===st.lv)&&(!st.o||s.o===st.o)).forEach(s=>{const set=new Set(vIn(s,mo,'').flatMap(([d,L])=>L.map(x=>x[0])));set.add(s.m);set.forEach(m=>{if(m)ppl[m]=(ppl[m]||0)+1})});
+ if(st.m&&!(st.m in ppl))ppl[st.m]=0;
+ const pk=Object.keys(ppl).sort((a,b)=>a.localeCompare(b,'zh-Hant')),sj=esc(JSON.stringify(st));
+ const selM=`<select class="msel" data-k="m" data-st='${sj}'><option value="">全部訪員（${pk.length} 人）</option>`+pk.map(m=>`<option value="${esc(m)}" ${st.m===m?'selected':''}>${esc(m)}（${ppl[m]} 家）</option>`).join('')+'</select>';
+ let h=`<div class="mfl"><h2>月總覽　<span class="wl">${mo.slice(0,4)} 年 ${mm} 月</span></h2><p class="lead">每列一家門市，日期由左到右；格子顯示那天去的訪員與工作（同一天 2 位以上訪員都列出）。資料截至 ${M.asof}　·　點格子看門市明細</p>`;
  h+='<div class="lgd">'+Object.entries(ACT).map(([k,t])=>`<span><i class="k-${k}">${k}</i>${t}</span>`).join('')+'<span class="lgn">一格多字＝同一人同一天做了多項，例如「巡查」「督巡查」</span></div>';
  if(MOS.length>1)h+=`<div class="fl"><span class="lb">月份</span>`+MOS.map(x=>`<button class="pill ${x===mo?'on':''}" data-go='${esc(JSON.stringify({...st,mo:x}))}'>${+x.slice(5)}月</button>`).join('')+'</div>';
  h+=`<div class="fl"><span class="lb">營業所</span>`+chips(st,'o',[['','全部'],...M.offices.map(o=>[o,so(o)])],v=>mSel({...st,o:v},mo).length)+'</div>';
  h+=`<div class="fl"><span class="lb">等級</span>`+chips(st,'lv',[['','全部'],['A','A級點'],['B','B級點']],v=>mSel({...st,lv:v},mo).length)+'</div>';
- const ppl={};S.filter(s=>(!st.lv||s.lv===st.lv)&&(!st.o||s.o===st.o)).forEach(s=>{const set=new Set(vIn(s,mo,'').flatMap(([d,L])=>L.map(x=>x[0])));set.add(s.m);set.forEach(m=>{if(m)ppl[m]=(ppl[m]||0)+1})});
- if(st.m&&!(st.m in ppl))ppl[st.m]=0;
- h+=`<div class="fl"><span class="lb">訪員</span><select class="msel" data-st='${esc(JSON.stringify(st))}'><option value="">全部訪員（${Object.keys(ppl).length} 人）</option>`+Object.keys(ppl).sort((a,b)=>a.localeCompare(b,'zh-Hant')).map(m=>`<option value="${esc(m)}" ${st.m===m?'selected':''}>${esc(m)}（${ppl[m]} 家）</option>`).join('')+'</select></div>';
- h+=`<div class="cnt">共 <b>${L.length}</b> 家${st.m?`　·　只顯示 ${esc(st.m)} 的紀錄（他負責或去過的店）`:''}</div>`;
+ h+=`<div class="fl"><span class="lb">訪員</span>${selM}</div>`;
+ h+=`<div class="cnt">共 <b>${L.length}</b> 家${st.m?`　·　只顯示 ${esc(st.m)} 的紀錄（他負責或去過的店）`:''}</div></div>`;
+ // 捲動後出現的單行吸頂工具列
+ h+=`<div class="mbar"><b>月總覽 ${mm}月</b><select data-k="o" data-st='${sj}'>`+[['','全部營業所'],...M.offices.map(o=>[o,so(o)])].map(([v,t])=>`<option value="${esc(v)}" ${(st.o||'')===v?'selected':''}>${t}（${mSel({...st,o:v},mo).length}）</option>`).join('')+'</select>'+
+  `<select data-k="lv" data-st='${sj}'>`+[['','全部等級'],['A','A級點'],['B','B級點']].map(([v,t])=>`<option value="${v}" ${(st.lv||'')===v?'selected':''}>${t}（${mSel({...st,lv:v},mo).length}）</option>`).join('')+'</select>'+selM.replace('class="msel"','class="msel ms2"')+
+  `<span class="mlg">${Object.keys(ACT).map(k=>`<i class="k-${k}">${k}</i>${k==='督'?'督導':k==='巡'?'巡補':k==='查'?'查核':'到店'}`).join(' ')}</span><span class="mbc">共 ${L.length} 家</span></div>`;
  if(!L.length)return h+'<div class="empty">目前條件下沒有門市</div>';
  const xc=s=>vIn(s,mo,st.m).filter(([d,L])=>L.some(x=>x[1].includes('巡'))).length,kc=s=>vIn(s,mo,'').filter(([d,L])=>L.some(x=>x[1].includes('查'))).length;
- const cls=d=>{const g=new Date(d+'T00:00').getDay();return (g===0||g===6?'we ':'')+(d>M.asofd?'fu':'')};
+ const cls=d=>{const g=new Date(d+'T00:00').getDay();return (g===0||g===6?'we ':'')+(d>TD?'fu ':'')+(d===TD?'tdy':'')};
  const goS=(s,d)=>esc(JSON.stringify({v:'store',c:s.c,w:monOf(d)}));
+ const fab=`<div class="fab">${MOB?'':'<button class="fb-today" title="把表格捲到資料截止日">📍 跳至今日</button>'}<button class="fb-top">↑ 回到頂部</button></div>`;
  if(MOB){return h+'<div class="ml">'+L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m)),pad=(new Date(days[0]+'T00:00').getDay()+6)%7;
   return `<div class="mc mcal"><div class="mt"><b>${ln(esc(s.n),{v:'store',c:s.c})}</b><span class="tag t-one">${s.lv}級</span></div><div class="ms">${so(s.o)}・${esc(s.m)}　巡補 ${xc(s)} 天・查核 ${kc(s)?kc(s)+' 次':'<b class="red">未查</b>'}</div><div class="cal">`+
   '一二三四五六日'.split('').map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat(pad)+days.map(d=>`<span class="${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}'`:''}><em>${+d.slice(8)}</em>${V[d]?mCell(V[d],true):''}</span>`).join('')+'</div>'+
-  (Object.keys(V).length?'<div class="ms">'+Object.entries(V).map(([d,L])=>`${md(d)} `+L.map(x=>esc(x[0])+x[1]).join('、')).join('　')+'</div>':'')+'</div>'}).join('')+'</div>'}
- h+='<div class="tw mtab"><table><thead><tr><th class="c1">店名</th><th>營業所</th><th>等級</th><th>負責人</th>'+days.map(d=>`<th class="dc ${cls(d)}">${+d.slice(8)}<br><small>${wd(d)}</small></th>`).join('')+`<th class="n">${mm}月巡補</th><th class="n">${mm}月查核</th></tr></thead><tbody>`;
- h+=L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m));return `<tr><td class="c1">${ln('<b>'+esc(s.n)+'</b>',{v:'store',c:s.c})}</td><td>${so(s.o)}</td><td>${s.lv}</td><td>${esc(s.m)}</td>`+
-  days.map(d=>`<td class="dc ${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}' title="${md(d)} ${esc(V[d].map(x=>x[0]+' '+x[1]).join('、'))}"`:''}>${V[d]?mCell(V[d]):''}</td>`).join('')+`<td class="n">${xc(s)}</td><td class="n ${kc(s)?'':'red'}">${kc(s)||'未查'}</td></tr>`}).join('');
- return h+'</tbody></table></div>'}
+  (Object.keys(V).length?'<div class="ms">'+Object.entries(V).map(([d,L])=>`${md(d)} `+L.map(x=>esc(x[0])+x[1]).join('、')).join('　')+'</div>':'')+'</div>'}).join('')+'</div>'+fab}
+ h+='<div class="tw mtab"><table><thead><tr><th class="sl sl1">店名</th><th class="sl sl2">營業所</th><th class="sl sl3">等級</th><th class="sl sl4">負責人</th>'+days.map((d,i)=>`<th class="dc ${cls(d)}" data-i="${i}">${+d.slice(8)}<br><small>${d===TD?'截止':wd(d)}</small></th>`).join('')+`<th class="n sr sr2">${mm}月巡補</th><th class="n sr sr1">${mm}月查核</th></tr></thead><tbody>`;
+ h+=L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m));return `<tr><td class="sl sl1">${ln('<b>'+esc(s.n)+'</b>',{v:'store',c:s.c})}</td><td class="sl sl2">${so(s.o)}</td><td class="sl sl3">${s.lv}</td><td class="sl sl4">${esc(s.m)}</td>`+
+  days.map((d,i)=>`<td class="dc ${cls(d)} ${V[d]?'has':''}" data-i="${i}" ${V[d]?`data-go='${goS(s,d)}' title="${md(d)} ${esc(V[d].map(x=>x[0]+' '+x[1]).join('、'))}"`:''}>${V[d]?mCell(V[d]):''}</td>`).join('')+`<td class="n sr sr2">${xc(s)}</td><td class="n sr sr1 ${kc(s)?'':'red'}">${kc(s)||'未查'}</td></tr>`}).join('');
+ return h+'</tbody></table></div>'+fab}
+// 月總覽畫好之後：吸頂工具列、左右凍結欄陰影、十字準星
+function mInit(){
+ const top=$('.top');document.documentElement.style.setProperty('--toph',(top?top.offsetHeight:0)+'px');
+ const fl=$('.mfl'),bar=$('.mbar');
+ const tg=fl&&(fl.querySelector('.msel')||fl).closest('.fl')||fl;if(tg&&bar&&'IntersectionObserver' in window){const io=new IntersectionObserver(es=>es.forEach(e=>bar.classList.toggle('show',e.intersectionRatio<1&&e.boundingClientRect.top<(top?top.offsetHeight:0)+4)),{threshold:[0,1],rootMargin:`-${top?top.offsetHeight:0}px 0px 0px 0px`});io.observe(tg)}
+ const tw=$('.mtab');if(!tw)return;
+ const sh=()=>{tw.classList.toggle('scl',tw.scrollLeft>2);tw.classList.toggle('scr',tw.scrollLeft+tw.clientWidth<tw.scrollWidth-2)};tw.addEventListener('scroll',sh,{passive:true});sh();
+ let hc=null;const tb=tw.querySelector('table');
+ tw.addEventListener('mouseover',e=>{const c=e.target.closest('td.dc,th.dc');const i=c?c.dataset.i:null;if(i===hc)return;
+  if(hc!=null)tb.querySelectorAll(`[data-i="${hc}"]`).forEach(x=>x.classList.remove('hc'));hc=i;if(i!=null)tb.querySelectorAll(`[data-i="${i}"]`).forEach(x=>x.classList.add('hc'))});
+ tw.addEventListener('mouseleave',()=>{if(hc!=null)tb.querySelectorAll(`[data-i="${hc}"]`).forEach(x=>x.classList.remove('hc'));hc=null});
+}
+function mToday(){const tw=$('.mtab'),c=tw&&tw.querySelector('th.tdy');if(!c){window.scrollTo({top:0});return}
+ const lw=[...tw.querySelectorAll('thead th.sl')].reduce((t,x)=>t+x.offsetWidth,0),rw=[...tw.querySelectorAll('thead th.sr')].reduce((t,x)=>t+x.offsetWidth,0);
+ tw.scrollTo({left:c.offsetLeft-lw-(tw.clientWidth-lw-rw-c.offsetWidth)/2,behavior:'smooth'});
+ const r=tw.getBoundingClientRect(),th=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--toph'))||0;if(r.top<th||r.top>innerHeight*.6)window.scrollTo({top:scrollY+r.top-th-60,behavior:'smooth'})}
 function vRules(){return '<h2>規則與假設</h2><div class="note"><ul>'+M.rules.map(r=>`<li>${r}</li>`).join('')+'</ul></div>'+
  ((M.versions||[]).length?'<h3 id="vlog">版本紀錄</h3><div class="tw vlog"><table><thead><tr><th class="c1">序號</th><th>日期</th><th>改了什麼</th></tr></thead><tbody>'+M.versions.map(v=>`<tr><td class="c1"><b>${esc(v.s)}</b></td><td>${esc(v.d)}</td><td class="vn">${esc(v.n)}</td></tr>`).join('')+'</tbody></table></div>':'')}
 function render(){const st=dec(location.hash);CUR=st;W=WM[st.w];track(location.hash||enc(st));
@@ -490,14 +513,16 @@ function render(){const st=dec(location.hash);CUR=st;W=WM[st.w];track(location.h
  const wb=$('.wsel');if(wb)wb.parentElement.style.display=st.v==='month'?'none':'';
  $('.back').disabled=STK.length<2;
  $('.crumb').innerHTML=STK.map((h,i)=>i===STK.length-1?`<b>${esc(label(dec(h)))}</b>`:`<a data-i="${i}">${esc(label(dec(h)))}</a>`).join('<i>›</i>');
- window.scrollTo(0,0)}
+ window.scrollTo(0,0);if(st.v==='month')mInit()}
 document.addEventListener('click',e=>{
  const im=e.target.closest('.pc img');if(im){openZoom(im);return}
+ if(e.target.closest('.fb-top')){window.scrollTo({top:0,behavior:'smooth'});const tw=$('.mtab');if(tw)tw.scrollTo({top:0});return}
+ if(e.target.closest('.fb-today')){mToday();return}
  const a=e.target.closest('.crumb a');if(a){const i=+a.dataset.i;history.go(i-(STK.length-1));return}
  const ws=e.target.closest('.wsel button');if(ws){go({...CUR,w:ws.dataset.w,d:''});return}
  const nv=e.target.closest('.nav button');if(nv){go({v:nv.dataset.v,lv:nv.dataset.lv||'',st:nv.dataset.st||''});return}
  const g=e.target.closest('[data-go]');if(g){e.stopPropagation();go(JSON.parse(g.dataset.go))}});
-document.addEventListener('change',e=>{const s=e.target.closest('.msel');if(s)go({...JSON.parse(s.dataset.st),m:s.value})});
+document.addEventListener('change',e=>{const s=e.target.closest('select[data-st]');if(s)go({...JSON.parse(s.dataset.st),[s.dataset.k||'m']:s.value})});
 $('.back').onclick=()=>{if(STK.length>1)history.back()};
 $('.brand').onclick=()=>go({v:'home'});
 if($('.vp'))$('.vp').onclick=()=>go({v:'rules'});
@@ -572,6 +597,29 @@ body.mob .ln{min-height:32px;display:inline-flex;align-items:center}
 .cal span.we{background:#f0f0f0}.cal span.fu{opacity:.45}.cal span.has{box-shadow:inset 0 0 0 2px var(--blue);cursor:pointer}
 .cal em{display:block;font-style:normal;color:var(--mu);font-size:.65rem}.cal .ac{display:inline}.cal .k-督,.cal .k-巡,.cal .k-查,.cal .k-到{font-size:.62rem;min-width:1.2em;margin:0}
 body.mob .msel{min-height:44px}
+/* ===== 月總覽表格優化 #017 ===== */
+.mtab{max-height:calc(100vh - var(--toph,140px) - 124px);overflow:auto;position:relative}
+.mtab table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%}
+.mtab th,.mtab td{border-bottom:1px solid var(--line)}
+.mtab thead th{position:sticky;top:0;z-index:3;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.08)}
+.mtab .sl,.mtab .sr{position:sticky;z-index:2;background:#fff}
+.mtab thead th.sl,.mtab thead th.sr{z-index:6}
+.mtab .sl1{left:0;min-width:150px;max-width:150px;overflow:hidden;text-overflow:ellipsis}.mtab .sl2{left:150px;min-width:60px}.mtab .sl3{left:210px;min-width:40px;text-align:center}.mtab .sl4{left:250px;min-width:72px;border-right:2px solid var(--line)}
+.mtab .sr1{right:0;min-width:66px}.mtab .sr2{right:66px;min-width:66px;border-left:2px solid var(--line)}
+.mtab.scl .sl4{box-shadow:8px 0 8px -6px rgba(0,0,0,.35)}.mtab.scl thead th.sl4{box-shadow:8px 2px 8px -6px rgba(0,0,0,.35)}
+.mtab.scr .sr2{box-shadow:-8px 0 8px -6px rgba(0,0,0,.35)}.mtab.scr thead th.sr2{box-shadow:-8px 2px 8px -6px rgba(0,0,0,.35)}
+.mtab tbody tr:nth-child(even) td{background:#fafafa}
+.mtab td.we,.mtab th.we{background:#f0f0f0!important}.mtab tbody tr:nth-child(even) td.we{background:#eaeaea!important}
+.mtab th.tdy{background:var(--blue)!important;color:#fff}.mtab th.tdy small{color:#fff}.mtab .tdy{border-left:2px solid var(--blue);border-right:2px solid var(--blue)}
+.mtab tbody tr:hover td{background:#e9f1fb!important}.mtab .hc{background:#e9f1fb!important}.mtab thead th.hc{background:#cfe0f5!important}.mtab tbody td.dc:hover{background:#cfe0f5!important}
+.mbar{display:none;position:fixed;left:0;right:0;top:var(--toph,0);z-index:35;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 3px 8px rgba(0,0,0,.08);padding:8px 32px;gap:10px;align-items:center;white-space:nowrap;overflow-x:auto}
+.mbar.show{display:flex}.mbar select{border:2px solid var(--ink);border-radius:64px;padding:4px 10px;font-weight:700;font-size:.85rem;background:#fff;min-height:36px}
+.mbar .mlg{font-size:.8rem;color:var(--mu);display:inline-flex;gap:4px;align-items:center}.mbar .mbc{margin-left:auto;font-weight:800}
+.fab{position:fixed;right:22px;bottom:16px;z-index:50;display:flex;gap:8px}
+.fab button{min-height:44px;border:2px solid var(--ink);background:var(--yel);color:var(--ink);border-radius:64px;padding:8px 16px;font-weight:800;font-size:.88rem;box-shadow:0 4px 10px rgba(0,0,0,.15);cursor:pointer}
+.fab .fb-top{background:#fff}
+body.mob .fab{bottom:84px;right:14px}body.mob .mbar{padding:6px 10px}body.mob .mbar select{min-height:44px}body.mob .mbar .mlg,body.mob .mbar b{display:none}
+.cal span.tdy{outline:3px solid var(--blue);outline-offset:-1px}
 @media (min-width:1301px){body:not(.mob) .kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi.ck{background:#e3f4ea}.kpi.ck .v{color:#0a7a3e}
 .red,.red .ln{color:#d7263d!important;font-weight:800}
 .og th.gs,.og td.gs{border-left:4px solid var(--ink)}
