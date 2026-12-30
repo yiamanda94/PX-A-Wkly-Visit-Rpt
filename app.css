@@ -82,7 +82,7 @@ body.mob h3{font-size:1.1rem;margin:22px 0 10px}
 body.mob .lead{font-size:.85rem}
 body.mob .bar1{padding:10px 14px;gap:8px}body.mob .bar1 .meta{width:100%;order:9;font-size:.75rem}
 body.mob .bar2{padding:6px 14px 8px;flex-wrap:nowrap}
-body.mob .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding-bottom:env(safe-area-inset-bottom,0)}
+body.mob .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);gap:0;padding-bottom:env(safe-area-inset-bottom,0)}
 body.mob .nav button{border:0;border-radius:0;min-height:58px;font-size:.78rem;padding:6px 2px;line-height:1.2;background:#fff}
 body.mob .nav button.on{background:#fff;color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
 body.mob .nav button i{display:block;font-style:normal;font-size:1.25rem}
@@ -118,3 +118,18 @@ body.mob .ln{min-height:32px;display:inline-flex;align-items:center}
 .pc.old{opacity:.6}.pc .pn{margin-top:6px;background:#fffbe0;border-radius:8px;padding:6px 8px;font-size:.8rem}
 .day small{font-size:.75rem;color:#aaa;font-weight:400}
 .days{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+/* ===== 月總覽 v1.3 ===== */
+.k-督,.k-巡,.k-查,.k-到{display:inline-block;font-style:normal;font-weight:800;font-size:.78rem;line-height:1.5;min-width:1.5em;text-align:center;border-radius:5px;margin:0 1px}
+.k-督{background:#d7263d;color:#fff}.k-巡{background:var(--blue);color:#fff}.k-查{background:var(--yel);color:var(--ink)}.k-到{background:#ddd;color:#333}
+.lgd{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:4px 0 12px;font-size:.85rem}.lgd span{display:inline-flex;gap:6px;align-items:center}.lgd .lgn{color:var(--mu)}
+.msel{border:2px solid var(--ink);border-radius:64px;padding:6px 12px;font-weight:700;font-size:.9rem;background:#fff;max-width:100%}
+.mtab td.dc,.mtab th.dc{padding:3px 2px;text-align:center;min-width:52px;vertical-align:top}
+.mtab th.dc small{font-weight:400}.mtab .we{background:#f4f4f4}.mtab th.we{background:#f4f4f4}.mtab .fu{opacity:.45}
+.mtab td.has{cursor:pointer}.mtab td.has:hover{background:#fffbe0}
+.ac{display:block;white-space:nowrap;line-height:1.25;margin:1px 0}.ac small{display:block;font-size:.66rem;color:var(--mu)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:8px}
+.cal b{font-size:.7rem;text-align:center;color:var(--mu)}
+.cal span{background:#fff;border-radius:6px;min-height:42px;padding:2px;text-align:center;font-size:.7rem}
+.cal span.we{background:#f0f0f0}.cal span.fu{opacity:.45}.cal span.has{box-shadow:inset 0 0 0 2px var(--blue);cursor:pointer}
+.cal em{display:block;font-style:normal;color:var(--mu);font-size:.65rem}.cal .ac{display:inline}.cal .k-督,.cal .k-巡,.cal .k-查,.cal .k-到{font-size:.62rem;min-width:1.2em;margin:0}
+body.mob .msel{min-height:44px}

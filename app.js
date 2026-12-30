@@ -31,11 +31,12 @@ const SS={get(){try{return sessionStorage.getItem('px_stk2')}catch(e){return nul
 let STK=JSON.parse(SS.get()||'[]');
 function track(h){const i=STK.lastIndexOf(h);if(i>=0)STK=STK.slice(0,i+1);else STK.push(h);SS.set(JSON.stringify(STK))}
 function label(st){const w=WM[st.w]||W,wl=w.short;
- if(st.v==='home')return '總覽 '+wl;
+ if(st.v==='home')return '週總覽 '+wl;
  if(st.v==='list'){const a=[st.lv==='B'?'B級':'A級'];if(st.o)a.push(so(st.o));if(st.d)a.push(md(st.d)+'到店');if(st.st)a.push(st.st);if(st.m)a.push(st.m);if(st.nt)a.push('有備註');return a.join('・')}
  if(st.v==='store')return (SM[st.c]||{}).n||st.c;
  if(st.v==='photos'){const a=['冰箱照'];if(st.d)a.push(md(st.d));if(st.o)a.push(so(st.o));return a.join('・')}
  if(st.v==='notes'){const a=['訪員備註'];if(st.o)a.push(so(st.o));return a.join('・')}
+ if(st.v==='month'){const a=['月總覽'];if(st.o)a.push(so(st.o));if(st.lv)a.push(st.lv+'級');if(st.m)a.push(st.m);return a.join('・')}
  if(st.v==='rules')return '規則與假設';return st.v}
 // ---- 篩選 ----
 function sel(st){return S.filter(s=>{
@@ -150,11 +151,43 @@ function vNotes(st){const all=[];Object.entries(NT).forEach(([c,L])=>L.forEach(x
  const cnt=o=>{let n=0;Object.entries(NT).forEach(([c,L])=>L.forEach(x=>{if(inW(x.d,W)&&SM[c]&&(!o||SM[c].o===o))n++}));return n};
  h+=`<div class="fl"><span class="lb">營業所</span>`+chips(st,'o',[['','全部'],...M.offices.map(o=>[o,so(o)])],cnt)+'</div>';
  return h+`<div class="cnt">共 <b>${all.length}</b> 則</div>`+ntBlock(all,true)}
+// ---- 月總覽（v1.3）：每列一家門市，欄＝當月日期，格子＝誰去、做什麼 ----
+const ACT={督:'督導跟訪',巡:'全聯社巡補回報（含附帶查核）',查:'單獨的查核任務',到:'只有到站打卡＋必填問卷'};
+const MOS=[...new Set(S.flatMap(s=>Object.keys(s.v||{}).map(d=>d.slice(0,7))))].sort();
+function moDaysOf(mo){const [y,m]=mo.split('-').map(Number),n=new Date(y,m,0).getDate(),a=[];for(let i=1;i<=n;i++)a.push(mo+'-'+String(i).padStart(2,'0'));return a}
+function vIn(s,mo,m){return Object.entries(s.v||{}).filter(([d])=>d.startsWith(mo)).map(([d,L])=>[d,m?L.filter(x=>x[0]===m):L]).filter(([d,L])=>L.length)}
+function mSel(st,mo){return S.filter(s=>(!st.lv||s.lv===st.lv)&&(!st.o||s.o===st.o)&&(!st.m||s.m===st.m||vIn(s,mo,st.m).length))}
+function mCell(L,narrow){return L.map(([m,c])=>`<span class="ac">${c.split('').map(k=>`<i class="k-${k}">${k}</i>`).join('')}${narrow?'':`<small>${esc(m)}</small>`}</span>`).join('')}
+function vMonth(st){
+ const mo=st.mo&&MOS.includes(st.mo)?st.mo:MOS[MOS.length-1];if(!mo)return '<div class="empty">沒有資料</div>';
+ const days=moDaysOf(mo),L=mSel(st,mo),mm=+mo.slice(5);
+ let h=`<h2>月總覽　<span class="wl">${mo.slice(0,4)} 年 ${mm} 月</span></h2><p class="lead">每列一家門市，日期由左到右；格子顯示那天去的訪員與工作（同一天 2 位以上訪員都列出）。資料截至 ${M.asof}　·　點格子看門市明細</p>`;
+ h+='<div class="lgd">'+Object.entries(ACT).map(([k,t])=>`<span><i class="k-${k}">${k}</i>${t}</span>`).join('')+'<span class="lgn">一格多字＝同一人同一天做了多項，例如「督巡」</span></div>';
+ if(MOS.length>1)h+=`<div class="fl"><span class="lb">月份</span>`+MOS.map(x=>`<button class="pill ${x===mo?'on':''}" data-go='${esc(JSON.stringify({...st,mo:x}))}'>${+x.slice(5)}月</button>`).join('')+'</div>';
+ h+=`<div class="fl"><span class="lb">營業所</span>`+chips(st,'o',[['','全部'],...M.offices.map(o=>[o,so(o)])],v=>mSel({...st,o:v},mo).length)+'</div>';
+ h+=`<div class="fl"><span class="lb">等級</span>`+chips(st,'lv',[['','全部'],['A','A級點'],['B','B級點']],v=>mSel({...st,lv:v},mo).length)+'</div>';
+ const ppl={};S.filter(s=>(!st.lv||s.lv===st.lv)&&(!st.o||s.o===st.o)).forEach(s=>{const set=new Set(vIn(s,mo,'').flatMap(([d,L])=>L.map(x=>x[0])));set.add(s.m);set.forEach(m=>{if(m)ppl[m]=(ppl[m]||0)+1})});
+ if(st.m&&!(st.m in ppl))ppl[st.m]=0;
+ h+=`<div class="fl"><span class="lb">訪員</span><select class="msel" data-st='${esc(JSON.stringify(st))}'><option value="">全部訪員（${Object.keys(ppl).length} 人）</option>`+Object.keys(ppl).sort((a,b)=>a.localeCompare(b,'zh-Hant')).map(m=>`<option value="${esc(m)}" ${st.m===m?'selected':''}>${esc(m)}（${ppl[m]} 家）</option>`).join('')+'</select></div>';
+ h+=`<div class="cnt">共 <b>${L.length}</b> 家${st.m?`　·　只顯示 ${esc(st.m)} 的紀錄（他負責或去過的店）`:''}</div>`;
+ if(!L.length)return h+'<div class="empty">目前條件下沒有門市</div>';
+ const xc=s=>vIn(s,mo,st.m).filter(([d,L])=>L.some(x=>x[1].includes('巡'))).length;
+ const cls=d=>{const g=new Date(d+'T00:00').getDay();return (g===0||g===6?'we ':'')+(d>M.asofd?'fu':'')};
+ const goS=(s,d)=>esc(JSON.stringify({v:'store',c:s.c,w:monOf(d)}));
+ if(MOB){return h+'<div class="ml">'+L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m)),pad=(new Date(days[0]+'T00:00').getDay()+6)%7;
+  return `<div class="mc mcal"><div class="mt"><b>${ln(esc(s.n),{v:'store',c:s.c})}</b><span class="tag t-one">${s.lv}級</span></div><div class="ms">${so(s.o)}・${esc(s.m)}　巡補 ${xc(s)} 天</div><div class="cal">`+
+  '一二三四五六日'.split('').map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat(pad)+days.map(d=>`<span class="${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}'`:''}><em>${+d.slice(8)}</em>${V[d]?mCell(V[d],true):''}</span>`).join('')+'</div>'+
+  (Object.keys(V).length?'<div class="ms">'+Object.entries(V).map(([d,L])=>`${md(d)} `+L.map(x=>esc(x[0])+x[1]).join('、')).join('　')+'</div>':'')+'</div>'}).join('')+'</div>'}
+ h+='<div class="tw mtab"><table><thead><tr><th class="c1">店名</th><th>營業所</th><th>等級</th><th>負責人</th>'+days.map(d=>`<th class="dc ${cls(d)}">${+d.slice(8)}<br><small>${wd(d)}</small></th>`).join('')+`<th class="n">${mm}月巡補</th></tr></thead><tbody>`;
+ h+=L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m));return `<tr><td class="c1">${ln('<b>'+esc(s.n)+'</b>',{v:'store',c:s.c})}</td><td>${so(s.o)}</td><td>${s.lv}</td><td>${esc(s.m)}</td>`+
+  days.map(d=>`<td class="dc ${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}' title="${md(d)} ${esc(V[d].map(x=>x[0]+' '+x[1]).join('、'))}"`:''}>${V[d]?mCell(V[d]):''}</td>`).join('')+`<td class="n">${xc(s)}</td></tr>`}).join('');
+ return h+'</tbody></table></div>'}
 function vRules(){return '<h2>規則與假設</h2><div class="note"><ul>'+M.rules.map(r=>`<li>${r}</li>`).join('')+'</ul></div>'}
 function render(){const st=dec(location.hash);CUR=st;W=WM[st.w];track(location.hash||enc(st));
- const V={home:vHome,list:vList,store:vStore,photos:vPhotos,notes:vNotes,rules:vRules}[st.v]||vHome;$('main').innerHTML=V(st);
- document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.v&&(b.dataset.st||'')===(st.st||'')&&(!b.dataset.lv||b.dataset.lv===(st.lv||'A'))));
+ const V={home:vHome,month:vMonth,list:vList,store:vStore,photos:vPhotos,notes:vNotes,rules:vRules}[st.v]||vHome;$('main').innerHTML=V(st);
+ document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.v&&(st.v==='month'||((b.dataset.st||'')===(st.st||'')&&(!b.dataset.lv||b.dataset.lv===(st.lv||'A'))))));
  document.querySelectorAll('.wsel button').forEach(b=>b.classList.toggle('on',b.dataset.w===st.w));
+ const wb=$('.wsel');if(wb)wb.parentElement.style.display=st.v==='month'?'none':'';
  $('.back').disabled=STK.length<2;
  $('.crumb').innerHTML=STK.map((h,i)=>i===STK.length-1?`<b>${esc(label(dec(h)))}</b>`:`<a data-i="${i}">${esc(label(dec(h)))}</a>`).join('<i>›</i>');
  window.scrollTo(0,0)}
@@ -164,6 +197,7 @@ document.addEventListener('click',e=>{
  const ws=e.target.closest('.wsel button');if(ws){go({...CUR,w:ws.dataset.w,d:''});return}
  const nv=e.target.closest('.nav button');if(nv){go({v:nv.dataset.v,lv:nv.dataset.lv||'',st:nv.dataset.st||''});return}
  const g=e.target.closest('[data-go]');if(g){e.stopPropagation();go(JSON.parse(g.dataset.go))}});
+document.addEventListener('change',e=>{const s=e.target.closest('.msel');if(s)go({...JSON.parse(s.dataset.st),m:s.value})});
 $('.back').onclick=()=>{if(STK.length>1)history.back()};
 $('.brand').onclick=()=>go({v:'home'});
 document.addEventListener('keydown',e=>{const z=$('#zoom');if(z&&e.key==='ArrowRight')zStep(1);else if(z&&e.key==='ArrowLeft')zStep(-1);else if(e.key==='Escape'){if(z)z.remove();else if(STK.length>1)history.back()}});
