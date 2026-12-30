@@ -78,8 +78,8 @@ ACT_ORDER = '督巡查到'
 def act_codes(flow):
     """月總覽代碼（v1.3）：工作流程含「督導」→督、含「巡補回報」→巡、含「查核」→查；三者都沒有（只有到站打卡＋必填問卷等）→到"""
     f = str(flow or '')
-    # 使用者 2026-12-30 決定：同一筆巡補任務裡附帶的查核不另標，只有獨立的查核任務才顯示「查」
-    c = ('督' if '督導' in f else '') + ('巡' if '巡補回報' in f else '') + ('查' if '查核' in f and '巡補回報' not in f else '')
+    # 使用者 2026-12-30 11:15 決定（#015）：工作管理裡有查核、巡補、督導都一併顯示（例：巡查、督巡查）
+    c = ('督' if '督導' in f else '') + ('巡' if '巡補回報' in f else '') + ('查' if '查核' in f else '')
     return c or '到'
 
 
@@ -98,7 +98,12 @@ def load_acts(p):
         for item in str(r[ix['工作流程']] or '').split(','):
             flows[(item.strip(), act_codes(item) if item.strip() not in ('到站打卡', '「※必填－訪店紀錄」') else '到')] += 1
         acts[r[ix['店家代碼']]][day][pname(r[ix['業務員']])].update(c)
+        if '查' in c and '巡' not in c:
+            CK_ONLY.add((r[ix['店家代碼']], day))
     return acts, flows
+
+
+CK_ONLY = set()   # 獨立查核任務（不含巡補）的 (店家代碼, 日期)，只用來回報對照數字
 
 
 def eff_count(days):
@@ -275,6 +280,7 @@ th.c1,td.c1{position:sticky;left:0;background:#fff}th.c1{z-index:2}tr.tot td.c1{
 .note{background:var(--gray);border-radius:16px;padding:18px 24px}.note li{margin:6px 0}
 .empty{background:var(--gray);border-radius:16px;padding:28px;text-align:center;color:var(--mu)}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:99;cursor:zoom-out}#zoom img{max-width:95vw;max-height:95vh;border-radius:8px}
+@media (min-width:901px) and (max-width:1300px){body:not(.mob) .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.days,.wk{grid-template-columns:repeat(4,minmax(0,1fr))}.sc{grid-template-columns:1fr}main,.bar1,.bar2{padding-left:14px;padding-right:14px}h2{font-size:1.5rem}}
 @media print{.top{position:static}.back,.nav{display:none}.tw{max-height:none}}
 """
@@ -299,6 +305,10 @@ function bStat(s,w){const ds=Object.keys(s.p).filter(d=>d<=cut(w)).sort();if(!ds
  if(new Set(ds.map(monOf)).size>=2)return '達成';return cut(w)>=M.mend?'密集':'密集風險'}
 function stOf(s,w){if(s.lv==='A')return Object.keys(s.p).some(d=>inW(d,w))?'已到':'未到';return bStat(s,w)}
 function moDays(s,w){return Object.keys(s.p).filter(d=>d<=cut(w)).sort()}
+// ---- 查核（#015）：每家店每月至少 1 次；工作流程含「查核」且任務完成就算（含巡補任務附帶的查核）；同店同日只算 1 次 ----
+function ckDays(s,w){const mo=M.mend.slice(0,7);return Object.entries(s.v||{}).filter(([d,L])=>d.startsWith(mo)&&d<=cut(w)&&L.some(x=>x[1].includes('查'))).map(([d])=>d).sort()}
+function ckOf(s,w){return ckDays(s,w).length?'已查':'未查'}
+function dgDays(s,w){const mo=M.mend.slice(0,7);return Object.entries(s.v||{}).filter(([d,L])=>d.startsWith(mo)&&d<=cut(w)&&L.some(x=>x[1].includes('督'))).length}
 function wPh(c,w){return (PH[c]||[]).filter(x=>inW(x.d,w))}
 function wNt(c,w){return (NT[c]||[]).filter(x=>inW(x.d,w))}
 // ---- 狀態 ⇄ 網址 hash ----
@@ -313,7 +323,7 @@ let STK=JSON.parse(SS.get()||'[]');
 function track(h){const i=STK.lastIndexOf(h);if(i>=0)STK=STK.slice(0,i+1);else STK.push(h);SS.set(JSON.stringify(STK))}
 function label(st){const w=WM[st.w]||W,wl=w.short;
  if(st.v==='home')return '週總覽 '+wl;
- if(st.v==='list'){const a=[st.lv==='B'?'B級':'A級'];if(st.o)a.push(so(st.o));if(st.d)a.push(md(st.d)+'到店');if(st.st)a.push(st.st);if(st.m)a.push(st.m);if(st.nt)a.push('有備註');return a.join('・')}
+ if(st.v==='list'){const a=[st.lv==='AB'?'A＋B級':st.lv==='B'?'B級':'A級'];if(st.ck)a.push('查核'+st.ck);if(st.o)a.push(so(st.o));if(st.d)a.push(md(st.d)+'到店');if(st.st)a.push(st.st);if(st.m)a.push(st.m);if(st.nt)a.push('有備註');return a.join('・')}
  if(st.v==='store')return (SM[st.c]||{}).n||st.c;
  if(st.v==='photos'){const a=['冰箱照'];if(st.d)a.push(md(st.d));if(st.o)a.push(so(st.o));return a.join('・')}
  if(st.v==='notes'){const a=['訪員備註'];if(st.o)a.push(so(st.o));return a.join('・')}
@@ -321,7 +331,8 @@ function label(st){const w=WM[st.w]||W,wl=w.short;
  if(st.v==='rules')return '規則與假設';return st.v}
 // ---- 篩選 ----
 function sel(st){return S.filter(s=>{
- if(s.lv!==(st.lv||'A'))return false;
+ if(st.lv!=='AB'&&s.lv!==(st.lv||'A'))return false;
+ if(st.ck&&ckOf(s,W)!==st.ck)return false;
  if(st.o&&s.o!==st.o)return false;
  if(st.m&&s.m!==st.m)return false;
  if(st.d&&!(s.p[st.d]))return false;
@@ -341,13 +352,14 @@ function openZoom(im){ZL=[...document.querySelectorAll('.pc img')];ZI=ZL.indexOf
  document.body.appendChild(z);zShow()}
 // ---- 手機版卡片 ----
 function mOff(A,B,c){return '<div class="mo">'+[...M.offices,''].map(o=>{const a=A.filter(s=>!o||s.o===o),b=B.filter(s=>!o||s.o===o),ad=c(a,'已到'),oo=o||'';
- const nn=a.reduce((t,s)=>t+wNt(s.c,W).length,0),np=a.reduce((t,s)=>t+wPh(s.c,W).length,0);
+ const nn=a.reduce((t,s)=>t+wNt(s.c,W).length,0),np=a.reduce((t,s)=>t+wPh(s.c,W).length,0),ab=a.concat(b),kd=ab.filter(s=>ckOf(s,W)==='已查').length;
  return `<div class="moc ${o?'':'tot'}"><div class="mh">${o?ln(so(o)+'營業所',{v:'list',lv:'A',o}):'<b>全部合計</b>'}<span class="mp">A級 ${pc(ad,a.length)}</span></div><div class="pbar w"><i style="width:${a.length?ad/a.length*100:0}%"></i></div>
- <div class="mr"><span class="k">A級</span>已到 ${ln(ad,{v:'list',lv:'A',o:oo,st:'已到'})} / ${ln(a.length,{v:'list',lv:'A',o:oo})}<span class="d">未到 ${ln(a.length-ad,{v:'list',lv:'A',o:oo,st:'未到'})}</span></div>
- <div class="mr"><span class="k">B級</span>達成 ${ln(c(b,'達成'),{v:'list',lv:'B',o:oo,st:'達成'})} / ${ln(b.length,{v:'list',lv:'B',o:oo})}<span class="d">1次 ${ln(c(b,'1次'),{v:'list',lv:'B',o:oo,st:'1次'})}・未到 ${ln(c(b,'未到'),{v:'list',lv:'B',o:oo,st:'未到'})}・密集 ${ln(c(b,'密集')+c(b,'密集風險'),{v:'list',lv:'B',o:oo,st:c(b,'密集')?'密集':'密集風險'})}</span></div>
+ <div class="mr ma"><span class="k">A級</span>已到 ${ln(ad,{v:'list',lv:'A',o:oo,st:'已到'})} / ${ln(a.length,{v:'list',lv:'A',o:oo})}<span class="d">未到 ${ln(a.length-ad,{v:'list',lv:'A',o:oo,st:'未到'})}</span></div>
+ <div class="mr mb"><span class="k">B級</span>達成 ${ln(c(b,'達成'),{v:'list',lv:'B',o:oo,st:'達成'})} / ${ln(b.length,{v:'list',lv:'B',o:oo})}<span class="d">1次 ${ln(c(b,'1次'),{v:'list',lv:'B',o:oo,st:'1次'})}・未到 ${ln(c(b,'未到'),{v:'list',lv:'B',o:oo,st:'未到'})}・密集 ${ln(c(b,'密集')+c(b,'密集風險'),{v:'list',lv:'B',o:oo,st:c(b,'密集')?'密集':'密集風險'})}</span></div>
+ <div class="mr mk"><span class="k">查核</span>已查 ${ln(kd,{v:'list',lv:'AB',o:oo,ck:'已查'})} / ${ln(ab.length,{v:'list',lv:'AB',o:oo})}<span class="d">未查核 ${ln(ab.length-kd,{v:'list',lv:'AB',o:oo,ck:'未查'})}・督導 ${ab.reduce((t,s)=>t+dgDays(s,W),0)}</span></div>
  <div class="mr"><span class="k">本週</span>備註 ${ln(nn,{v:'notes',o:oo})}<span class="d">冰箱照 ${ln(np,{v:'photos',o:oo})}</span></div></div>`}).join('')+'</div>'}
 function mList(L,isA){const days=wkDays(W);return '<div class="ml">'+L.map(s=>{const t=stOf(s,W),nt=wNt(s.c,W),ds=moDays(s,W),npx=wPh(s.c,W).length;
- return `<div class="mc" data-go='${esc(JSON.stringify({v:'store',c:s.c}))}'><div class="mt"><b>${esc(s.n)}</b>${tag(t)}</div><div class="ms">${so(s.o)}・${esc(s.m)}　12月 ${ds.length} 天${npx?`・📷 ${npx}`:''}</div>`+
+ return `<div class="mc" data-go='${esc(JSON.stringify({v:'store',c:s.c}))}'><div class="mt"><b>${esc(s.n)}</b>${tag(t)}</div><div class="ms">${so(s.o)}・${esc(s.m)}　12月 ${ds.length} 天${npx?`・📷 ${npx}`:''}・查核 ${ckDays(s,W).length?ckDays(s,W).length+' 次':'<b class="red">未查</b>'}</div>`+
  (isA?`<div class="md">${days.map(d=>`<span class="dot ${s.p[d]?'y':'n'}">${WD[new Date(d+'T00:00').getDay()]}</span>`).join('')}</div>`:`<div class="ms">${ds.map(md).join('、')||'12 月尚無巡補'}（${new Set(ds.map(monOf)).size} 週）</div>`)+
  (nt.length?`<div class="mn">📝 ${esc(nt[nt.length-1].t.replace(/\s+/g,' ').slice(0,60))}${nt.length>1?`（+${nt.length-1}）`:''}</div>`:'')+'</div>'}).join('')+'</div>'}
 // ---- 畫面 ----
@@ -355,6 +367,7 @@ function vHome(){
  const A=S.filter(s=>s.lv==='A'),B=S.filter(s=>s.lv==='B'),c=(L,t)=>L.filter(s=>stOf(s,W)===t).length;
  const ad=c(A,'已到'),am=c(A,'未到'),bo=c(B,'達成'),bd=c(B,'密集'),br=c(B,'密集風險'),b1=c(B,'1次'),b0=c(B,'未到');
  const nn=A.reduce((t,s)=>t+wNt(s.c,W).length,0),np=A.reduce((t,s)=>t+wPh(s.c,W).length,0);
+ const AB=S,ck=AB.filter(s=>ckOf(s,W)==='已查').length;
  let h=`<h2>${W.cur?'本週':''}全聯巡補進度　<span class="wl">${W.label}</span></h2><p class="lead">${W.cur?'進行中，':''}資料截至 ${M.asof}　·　A級看這一週、B級看 12 月累計到 ${md(cut(W))}　·　點任何底線數字或卡片可下鑽，用上方「← 返回上一步」回來</p>`;
  const K=(cls,t,v,s,st)=>`<div class="kpi ${cls}" data-go='${esc(JSON.stringify(st))}'><span class="go">→</span><div class="t">${t}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
  h+='<div class="kpis">'+
@@ -362,30 +375,35 @@ function vHome(){
   K('hl','② 未到 A 級點',am+' 家',W.cur?'週日前要補到':'這週沒有巡補紀錄',{v:'list',lv:'A',st:'未到'})+
   K('','③ B級12月達成',`${bo} / ${B.length}`,`達成率 ${pc(bo,B.length)}（累計到 ${md(cut(W))}）`,{v:'list',lv:'B',st:'達成'})+
   K('','④ B級密集',bd+' 家',`密集風險（待觀察）${ln(br,{v:'list',lv:'B',st:'密集風險'})} 家・月底定案`,{v:'list',lv:'B',st:bd?'密集':'密集風險'})+
-  K('','⑤ B級尚缺',(b1+b0)+' 家',`只到1次 ${ln(b1,{v:'list',lv:'B',st:'1次'})}・未到 ${ln(b0,{v:'list',lv:'B',st:'未到'})}`,{v:'list',lv:'B',st:'尚缺'})+'</div>';
+  K('','⑤ B級尚缺',(b1+b0)+' 家',`只到1次 ${ln(b1,{v:'list',lv:'B',st:'1次'})}・未到 ${ln(b0,{v:'list',lv:'B',st:'未到'})}`,{v:'list',lv:'B',st:'尚缺'})+
+  K('ck','⑥ 查核達成（12月）',`${ck} / ${AB.length}`,`達成率 ${pc(ck,AB.length)}・未查核 ${ln(AB.length-ck,{v:'list',lv:'AB',ck:'未查'})} 家`,{v:'list',lv:'AB',ck:'未查'})+'</div>';
  h+=`<div class="sub2">本週 A 級訪員備註 ${ln(nn,{v:'notes'})} 則　·　冰箱照 ${ln(np,{v:'photos'})} 張</div>`;
  h+='<h3>A 級每日到店家數</h3><div class="days">'+wkDays(W).map(d=>{const n=A.filter(s=>s.p[d]).length,f=d>M.asofd,out=!inW(d,W);
   return `<div class="day ${f||out?'fut':''}"><div class="w">${md(d)}（${wd(d)}）</div><div class="n">${out?'<small>非12月</small>':f?'—':ln(n,{v:'list',lv:'A',d})}</div></div>`}).join('')+'</div>';
  if(MOB){h+='<h3>營業所彙總</h3>'+mOff(A,B,c);return h}
- h+='<h3>營業所彙總</h3><div class="tw"><table><thead><tr><th class="c1">營業所</th><th class="n">A級家數</th><th class="n">已到</th><th class="n">未到</th><th>A級達成率</th><th class="n">備註</th><th class="n">冰箱照</th><th class="n">B級家數</th><th class="n">達成</th><th class="n">密集</th><th class="n">密集風險</th><th class="n">1次</th><th class="n">未到</th><th>B級達成率</th></tr></thead><tbody>';
- const row=(o,lab,cls)=>{const a=A.filter(s=>!o||s.o===o),b=B.filter(s=>!o||s.o===o),ad=c(a,'已到'),bo=c(b,'達成');
+ h+='<h3>營業所彙總</h3><div class="tw og"><table><thead><tr class="grp"><th class="c1"></th><th colspan="6" class="gA gs">A級　本週（'+W.short+'）</th><th colspan="7" class="gB gs">B級　12 月累計到 '+md(cut(W))+'</th><th colspan="5" class="gC gs">查核　12 月累計（每家每月 ≥1 次）</th></tr>'+
+  '<tr><th class="c1">營業所</th><th class="n gs a">A級家數</th><th class="n a">已到</th><th class="n a">未到</th><th class="a">A級達成率</th><th class="n a">備註</th><th class="n a">冰箱照</th><th class="n gs b">B級家數</th><th class="n b">達成</th><th class="n b">密集</th><th class="n b">密集風險</th><th class="n b">1次</th><th class="n b">未到</th><th class="b">B級達成率</th><th class="n gs k">應查核</th><th class="n k">已查核</th><th class="n k">未查核</th><th class="k">查核達成率</th><th class="n k">督導跟訪</th></tr></thead><tbody>';
+ const row=(o,lab,cls)=>{const a=A.filter(s=>!o||s.o===o),b=B.filter(s=>!o||s.o===o),ad=c(a,'已到'),bo=c(b,'達成'),ab=a.concat(b),kd=ab.filter(s=>ckOf(s,W)==='已查').length,dg=ab.reduce((t,s)=>t+dgDays(s,W),0);
   const np=a.reduce((t,s)=>t+wPh(s.c,W).length,0),nn=a.reduce((t,s)=>t+wNt(s.c,W).length,0),oo=o||'';
-  return `<tr class="${cls}"><td class="c1">${o?ln(lab,{v:'list',lv:'A',o}):lab}</td><td class="n">${ln(a.length,{v:'list',lv:'A',o:oo})}</td><td class="n">${ln(ad,{v:'list',lv:'A',o:oo,st:'已到'})}</td><td class="n">${ln(a.length-ad,{v:'list',lv:'A',o:oo,st:'未到'})}</td>
-  <td><span class="pbar"><i style="width:${a.length?ad/a.length*100:0}%"></i></span>${pc(ad,a.length)}</td><td class="n">${ln(nn,{v:'notes',o:oo})}</td><td class="n">${ln(np,{v:'photos',o:oo})}</td>
-  <td class="n">${ln(b.length,{v:'list',lv:'B',o:oo})}</td>`+BST.map(t=>`<td class="n">${ln(c(b,t),{v:'list',lv:'B',o:oo,st:t})}</td>`).join('')+
-  `<td><span class="pbar"><i style="width:${b.length?bo/b.length*100:0}%"></i></span>${pc(bo,b.length)}</td></tr>`};
+  return `<tr class="${cls}"><td class="c1">${o?ln(lab,{v:'list',lv:'A',o}):lab}</td><td class="n gs a">${ln(a.length,{v:'list',lv:'A',o:oo})}</td><td class="n a">${ln(ad,{v:'list',lv:'A',o:oo,st:'已到'})}</td><td class="n a">${ln(a.length-ad,{v:'list',lv:'A',o:oo,st:'未到'})}</td>
+  <td class="a"><span class="pbar"><i style="width:${a.length?ad/a.length*100:0}%"></i></span>${pc(ad,a.length)}</td><td class="n a">${ln(nn,{v:'notes',o:oo})}</td><td class="n a">${ln(np,{v:'photos',o:oo})}</td>
+  <td class="n gs b">${ln(b.length,{v:'list',lv:'B',o:oo})}</td>`+BST.map(t=>`<td class="n b">${ln(c(b,t),{v:'list',lv:'B',o:oo,st:t})}</td>`).join('')+
+  `<td class="b"><span class="pbar pb"><i style="width:${b.length?bo/b.length*100:0}%"></i></span>${pc(bo,b.length)}</td>
+  <td class="n gs k">${ln(ab.length,{v:'list',lv:'AB',o:oo})}</td><td class="n k">${ln(kd,{v:'list',lv:'AB',o:oo,ck:'已查'})}</td><td class="n k ${ab.length-kd?'red':''}">${ln(ab.length-kd,{v:'list',lv:'AB',o:oo,ck:'未查'})}</td>
+  <td class="k"><span class="pbar pk"><i style="width:${ab.length?kd/ab.length*100:0}%"></i></span>${pc(kd,ab.length)}</td><td class="n k">${dg}</td></tr>`};
  h+=M.offices.map(o=>row(o,o,'')).join('')+row('','合計','tot')+'</tbody></table></div>';
  return h}
 function chips(st,key,opts,cnt){return opts.map(([v,lab])=>{const n=cnt(v),on=(st[key]||'')===v;
  return `<button class="pill ${on?'on':''} ${n||on?'':'z'}" data-go='${esc(JSON.stringify({...st,[key]:v}))}'>${lab}<span class="c">${n}</span></button>`}).join('')}
 const wDaysIn=()=>wkDays(W).filter(d=>inW(d,W)&&d<=M.asofd);
 function vList(st){
- st.lv=st.lv||'A';const L=sel(st),isA=st.lv==='A';
- let h=`<h2>${label(st)}　<span class="wl">${W.label}</span></h2><p class="lead">${isA?'A級每週至少 1 次（看所選週）':'B級 12 月 2 次、要分在不同週；同一週跑 2 次、之後整月沒再去＝密集（月底前標密集風險）；累計到 '+md(cut(W))}；同店同日多人只算 1 次</p>`;
- h+=`<div class="fl"><span class="lb">等級</span>`+['A','B'].map(l=>`<button class="pill ${st.lv===l?'on':''}" data-go='${esc(JSON.stringify({v:'list',lv:l,o:st.o||''}))}'>${l}級<span class="c">${S.filter(s=>s.lv===l&&(!st.o||s.o===st.o)).length}</span></button>`).join('')+'</div>';
+ st.lv=st.lv||'A';const L=sel(st),isA=st.lv==='A',isAB=st.lv==='AB';
+ let h=`<h2>${label(st)}　<span class="wl">${W.label}</span></h2><p class="lead">${isAB?'查核：每家店每月至少 1 次（連鎖超市A、B 都一樣）；累計到 '+md(cut(W)):isA?'A級每週至少 1 次（看所選週）':'B級 12 月 2 次、要分在不同週；同一週跑 2 次、之後整月沒再去＝密集（月底前標密集風險）；累計到 '+md(cut(W))}；同店同日多人只算 1 次</p>`;
+ h+=`<div class="fl"><span class="lb">等級</span>`+[['A','A級'],['B','B級'],['AB','A＋B']].map(([l,t])=>`<button class="pill ${st.lv===l?'on':''}" data-go='${esc(JSON.stringify({v:'list',lv:l,o:st.o||'',ck:st.ck||''}))}'>${t}<span class="c">${sel({...st,lv:l,st:'',d:'',nt:''}).length}</span></button>`).join('')+'</div>';
  h+=`<div class="fl"><span class="lb">營業所</span>`+chips(st,'o',[['','全部'],...M.offices.map(o=>[o,so(o)])],v=>sel({...st,o:v}).length)+'</div>';
- const SO=isA?AST:[...BST,'尚缺'];
- h+=`<div class="fl"><span class="lb">狀態</span>`+chips(st,'st',[['','全部'],...SO.map(t=>[t,t])],v=>sel({...st,st:v}).length)+'</div>';
+ if(!isAB){const SO=isA?AST:[...BST,'尚缺'];
+ h+=`<div class="fl"><span class="lb">狀態</span>`+chips(st,'st',[['','全部'],...SO.map(t=>[t,t])],v=>sel({...st,st:v}).length)+'</div>'}
+ h+=`<div class="fl"><span class="lb">查核</span>`+chips(st,'ck',[['','全部'],['已查','已查核'],['未查','未查核']],v=>sel({...st,ck:v}).length)+'</div>';
  if(isA){h+=`<div class="fl"><span class="lb">到店日</span>`+chips(st,'d',[['','整週'],...wDaysIn().map(d=>[d,md(d)+'('+wd(d)+')'])],v=>sel({...st,d:v}).length)+'</div>';
   h+=`<div class="fl"><span class="lb">備註</span>`+chips(st,'nt',[['','不限'],['1','有訪員備註']],v=>sel({...st,nt:v}).length)+'</div>'}
  if(st.m)h+=`<div class="fl"><span class="lb">負責人</span><button class="pill on" data-go='${esc(JSON.stringify({...st,m:''}))}'>${esc(st.m)} ✕</button></div>`;
@@ -393,20 +411,20 @@ function vList(st){
  if(!L.length)return h+'<div class="empty">目前條件下沒有門市</div>';
  if(MOB)return h+mList(L,isA);
  const days=wkDays(W);
- if(isA){h+='<div class="tw"><table><thead><tr><th class="c1">店名</th><th>營業所</th><th>負責人</th><th>狀態</th>'+days.map(d=>`<th>${md(d)}</th>`).join('')+'<th class="n">12月次數</th><th class="n">冰箱照</th><th>訪員備註（本週）</th><th>巡補人員</th></tr></thead><tbody>';
+ if(isA){h+='<div class="tw"><table><thead><tr><th class="c1">店名</th><th>營業所</th><th>負責人</th><th>狀態</th>'+days.map(d=>`<th>${md(d)}</th>`).join('')+'<th class="n">12月次數</th><th class="n">12月查核</th><th class="n">冰箱照</th><th>訪員備註（本週）</th><th>巡補人員</th></tr></thead><tbody>';
   h+=L.map(s=>{const wd_=days.filter(d=>s.p[d]),ppl=[...new Set(wd_.flatMap(d=>s.p[d]))].join('、'),nt=wNt(s.c,W);
    return `<tr class="rk" data-go='${esc(JSON.stringify({v:'store',c:s.c}))}'><td class="c1"><b>${esc(s.n)}</b></td><td>${so(s.o)}</td><td>${ln(esc(s.m),{v:'list',lv:'A',m:s.m,o:s.o})}</td><td>${tag(stOf(s,W))}</td>`+
    days.map(d=>`<td><span class="dot ${s.p[d]?'y':'n'}">${s.p[d]?'✓':'·'}</span></td>`).join('')+
-   `<td class="n">${ln(moDays(s,W).length,{v:'store',c:s.c})}</td><td class="n">${ln(wPh(s.c,W).length,{v:'store',c:s.c})}</td><td class="ntc">${nt.length?'📝 '+esc(nt[nt.length-1].t.replace(/\s+/g,' ').slice(0,28))+(nt.length>1?` <small>(+${nt.length-1})</small>`:''):''}</td><td>${esc(ppl)}</td></tr>`}).join('')}
- else{h+='<div class="tw"><table><thead><tr><th class="c1">店名</th><th>營業所</th><th>負責人</th><th>狀態</th><th class="n">到店天數</th><th class="n">巡補週數</th><th>12月到店日期</th></tr></thead><tbody>';
-  h+=L.map(s=>{const ds=moDays(s,W);return `<tr class="rk" data-go='${esc(JSON.stringify({v:'store',c:s.c}))}'><td class="c1"><b>${esc(s.n)}</b></td><td>${so(s.o)}</td><td>${ln(esc(s.m),{v:'list',lv:'B',m:s.m,o:s.o})}</td><td>${tag(stOf(s,W))}</td><td class="n">${ln(ds.length,{v:'store',c:s.c})}</td><td class="n">${new Set(ds.map(monOf)).size}</td><td>${ds.map(md).join('、')||'—'}</td></tr>`}).join('')}
+   `<td class="n">${ln(moDays(s,W).length,{v:'store',c:s.c})}</td><td class="n ${ckDays(s,W).length?'':'red'}">${ckDays(s,W).length||'未查'}</td><td class="n">${ln(wPh(s.c,W).length,{v:'store',c:s.c})}</td><td class="ntc">${nt.length?'📝 '+esc(nt[nt.length-1].t.replace(/\s+/g,' ').slice(0,28))+(nt.length>1?` <small>(+${nt.length-1})</small>`:''):''}</td><td>${esc(ppl)}</td></tr>`}).join('')}
+ else{h+=`<div class="tw"><table><thead><tr><th class="c1">店名</th>${isAB?'<th>等級</th>':''}<th>營業所</th><th>負責人</th><th>狀態</th><th class="n">到店天數</th><th class="n">巡補週數</th><th>12月到店日期</th><th class="n">12月查核</th><th>查核日期</th></tr></thead><tbody>`;
+  h+=L.map(s=>{const ds=moDays(s,W),kd=ckDays(s,W);return `<tr class="rk" data-go='${esc(JSON.stringify({v:'store',c:s.c}))}'><td class="c1"><b>${esc(s.n)}</b></td>${isAB?`<td>${s.lv}</td>`:''}<td>${so(s.o)}</td><td>${ln(esc(s.m),{v:'list',lv:st.lv,m:s.m,o:s.o})}</td><td>${tag(stOf(s,W))}</td><td class="n">${ln(ds.length,{v:'store',c:s.c})}</td><td class="n">${new Set(ds.map(monOf)).size}</td><td>${ds.map(md).join('、')||'—'}</td><td class="n ${kd.length?'':'red'}">${kd.length||'未查'}</td><td>${kd.map(md).join('、')||'—'}</td></tr>`}).join('')}
  return h+'</tbody></table></div>'}
 function ntBlock(L,withStore){return L.length?'<div class="ntl">'+L.map(x=>`<div class="nt"><div class="nh"><b>${md(x.d)}（${wd(x.d)}）</b>${withStore?' '+ln(esc(SM[x.c].n),{v:'store',c:x.c})+'・'+so(SM[x.c].o):''}・${esc(x.m)}</div><div class="nb">${esc(x.t).replace(/\n/g,'<br>')}</div></div>`).join('')+'</div>':'<div class="empty">沒有訪員備註</div>'}
 function vStore(st){const s=SM[st.c];if(!s)return '<div class="empty">找不到這家店</div>';
  const t=stOf(s,W),ds=moDays(s,W);
  let h=`<h2>${esc(s.n)}</h2><p class="lead">${s.lv}級　·　${tag(t)}（${W.label}）　·　${so(s.o)}營業所　·　負責人 ${ln(esc(s.m),{v:'list',lv:s.lv,m:s.m,o:s.o})}</p><div class="sc"><div class="box"><dl>
  <dt>店家代碼</dt><dd>${esc(s.c)}</dd><dt>營業所</dt><dd>${ln(esc(s.o),{v:'list',lv:s.lv,o:s.o})}</dd><dt>負責人</dt><dd>${esc(s.m)}</dd><dt>地址</dt><dd>${esc(s.a)}</dd>
- <dt>12月到店</dt><dd>${ds.length} 天${s.lv==='B'?`（分布在 ${new Set(ds.map(monOf)).size} 週）`:''}</dd></dl></div><div class="box"><b>這週到店（${W.label}）</b><div class="wk" style="margin-top:10px">`+
+ <dt>12月查核</dt><dd>${ckDays(s,W).length?ckDays(s,W).length+' 次（'+ckDays(s,W).map(md).join('、')+'）':'<b class="red">未查核</b>（每月至少 1 次）'}</dd><dt>12月到店</dt><dd>${ds.length} 天${s.lv==='B'?`（分布在 ${new Set(ds.map(monOf)).size} 週）`:''}</dd></dl></div><div class="box"><b>這週到店（${W.label}）</b><div class="wk" style="margin-top:10px">`+
  wkDays(W).map(d=>`<div class="${s.p[d]?'y':''}">${md(d)}（${wd(d)}）<b>${s.p[d]?'✓':'—'}</b>${s.p[d]?esc(s.p[d].join('、')):''}</div>`).join('')+'</div></div></div>';
  const AN=(NT[s.c]||[]).filter(x=>x.d<=cut(W));
  h+=`<h3>訪員備註（12 月，${AN.length} 則）</h3>`+ntBlock(AN.slice().reverse().map(x=>({...x,c:s.c})),false);
@@ -433,7 +451,7 @@ function vNotes(st){const all=[];Object.entries(NT).forEach(([c,L])=>L.forEach(x
  h+=`<div class="fl"><span class="lb">營業所</span>`+chips(st,'o',[['','全部'],...M.offices.map(o=>[o,so(o)])],cnt)+'</div>';
  return h+`<div class="cnt">共 <b>${all.length}</b> 則</div>`+ntBlock(all,true)}
 // ---- 月總覽（v1.3）：每列一家門市，欄＝當月日期，格子＝誰去、做什麼 ----
-const ACT={督:'督導跟訪',巡:'全聯社巡補回報（含附帶查核）',查:'單獨的查核任務',到:'只有到站打卡＋必填問卷'};
+const ACT={督:'督導跟訪',巡:'全聯社巡補回報',查:'全聯社查核',到:'只有到站打卡＋必填問卷'};
 const MOS=[...new Set(S.flatMap(s=>Object.keys(s.v||{}).map(d=>d.slice(0,7))))].sort();
 function moDaysOf(mo){const [y,m]=mo.split('-').map(Number),n=new Date(y,m,0).getDate(),a=[];for(let i=1;i<=n;i++)a.push(mo+'-'+String(i).padStart(2,'0'));return a}
 function vIn(s,mo,m){return Object.entries(s.v||{}).filter(([d])=>d.startsWith(mo)).map(([d,L])=>[d,m?L.filter(x=>x[0]===m):L]).filter(([d,L])=>L.length)}
@@ -443,7 +461,7 @@ function vMonth(st){
  const mo=st.mo&&MOS.includes(st.mo)?st.mo:MOS[MOS.length-1];if(!mo)return '<div class="empty">沒有資料</div>';
  const days=moDaysOf(mo),L=mSel(st,mo),mm=+mo.slice(5);
  let h=`<h2>月總覽　<span class="wl">${mo.slice(0,4)} 年 ${mm} 月</span></h2><p class="lead">每列一家門市，日期由左到右；格子顯示那天去的訪員與工作（同一天 2 位以上訪員都列出）。資料截至 ${M.asof}　·　點格子看門市明細</p>`;
- h+='<div class="lgd">'+Object.entries(ACT).map(([k,t])=>`<span><i class="k-${k}">${k}</i>${t}</span>`).join('')+'<span class="lgn">一格多字＝同一人同一天做了多項，例如「督巡」</span></div>';
+ h+='<div class="lgd">'+Object.entries(ACT).map(([k,t])=>`<span><i class="k-${k}">${k}</i>${t}</span>`).join('')+'<span class="lgn">一格多字＝同一人同一天做了多項，例如「巡查」「督巡查」</span></div>';
  if(MOS.length>1)h+=`<div class="fl"><span class="lb">月份</span>`+MOS.map(x=>`<button class="pill ${x===mo?'on':''}" data-go='${esc(JSON.stringify({...st,mo:x}))}'>${+x.slice(5)}月</button>`).join('')+'</div>';
  h+=`<div class="fl"><span class="lb">營業所</span>`+chips(st,'o',[['','全部'],...M.offices.map(o=>[o,so(o)])],v=>mSel({...st,o:v},mo).length)+'</div>';
  h+=`<div class="fl"><span class="lb">等級</span>`+chips(st,'lv',[['','全部'],['A','A級點'],['B','B級點']],v=>mSel({...st,lv:v},mo).length)+'</div>';
@@ -452,16 +470,16 @@ function vMonth(st){
  h+=`<div class="fl"><span class="lb">訪員</span><select class="msel" data-st='${esc(JSON.stringify(st))}'><option value="">全部訪員（${Object.keys(ppl).length} 人）</option>`+Object.keys(ppl).sort((a,b)=>a.localeCompare(b,'zh-Hant')).map(m=>`<option value="${esc(m)}" ${st.m===m?'selected':''}>${esc(m)}（${ppl[m]} 家）</option>`).join('')+'</select></div>';
  h+=`<div class="cnt">共 <b>${L.length}</b> 家${st.m?`　·　只顯示 ${esc(st.m)} 的紀錄（他負責或去過的店）`:''}</div>`;
  if(!L.length)return h+'<div class="empty">目前條件下沒有門市</div>';
- const xc=s=>vIn(s,mo,st.m).filter(([d,L])=>L.some(x=>x[1].includes('巡'))).length;
+ const xc=s=>vIn(s,mo,st.m).filter(([d,L])=>L.some(x=>x[1].includes('巡'))).length,kc=s=>vIn(s,mo,'').filter(([d,L])=>L.some(x=>x[1].includes('查'))).length;
  const cls=d=>{const g=new Date(d+'T00:00').getDay();return (g===0||g===6?'we ':'')+(d>M.asofd?'fu':'')};
  const goS=(s,d)=>esc(JSON.stringify({v:'store',c:s.c,w:monOf(d)}));
  if(MOB){return h+'<div class="ml">'+L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m)),pad=(new Date(days[0]+'T00:00').getDay()+6)%7;
-  return `<div class="mc mcal"><div class="mt"><b>${ln(esc(s.n),{v:'store',c:s.c})}</b><span class="tag t-one">${s.lv}級</span></div><div class="ms">${so(s.o)}・${esc(s.m)}　巡補 ${xc(s)} 天</div><div class="cal">`+
+  return `<div class="mc mcal"><div class="mt"><b>${ln(esc(s.n),{v:'store',c:s.c})}</b><span class="tag t-one">${s.lv}級</span></div><div class="ms">${so(s.o)}・${esc(s.m)}　巡補 ${xc(s)} 天・查核 ${kc(s)?kc(s)+' 次':'<b class="red">未查</b>'}</div><div class="cal">`+
   '一二三四五六日'.split('').map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat(pad)+days.map(d=>`<span class="${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}'`:''}><em>${+d.slice(8)}</em>${V[d]?mCell(V[d],true):''}</span>`).join('')+'</div>'+
   (Object.keys(V).length?'<div class="ms">'+Object.entries(V).map(([d,L])=>`${md(d)} `+L.map(x=>esc(x[0])+x[1]).join('、')).join('　')+'</div>':'')+'</div>'}).join('')+'</div>'}
- h+='<div class="tw mtab"><table><thead><tr><th class="c1">店名</th><th>營業所</th><th>等級</th><th>負責人</th>'+days.map(d=>`<th class="dc ${cls(d)}">${+d.slice(8)}<br><small>${wd(d)}</small></th>`).join('')+`<th class="n">${mm}月巡補</th></tr></thead><tbody>`;
+ h+='<div class="tw mtab"><table><thead><tr><th class="c1">店名</th><th>營業所</th><th>等級</th><th>負責人</th>'+days.map(d=>`<th class="dc ${cls(d)}">${+d.slice(8)}<br><small>${wd(d)}</small></th>`).join('')+`<th class="n">${mm}月巡補</th><th class="n">${mm}月查核</th></tr></thead><tbody>`;
  h+=L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m));return `<tr><td class="c1">${ln('<b>'+esc(s.n)+'</b>',{v:'store',c:s.c})}</td><td>${so(s.o)}</td><td>${s.lv}</td><td>${esc(s.m)}</td>`+
-  days.map(d=>`<td class="dc ${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}' title="${md(d)} ${esc(V[d].map(x=>x[0]+' '+x[1]).join('、'))}"`:''}>${V[d]?mCell(V[d]):''}</td>`).join('')+`<td class="n">${xc(s)}</td></tr>`}).join('');
+  days.map(d=>`<td class="dc ${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}' title="${md(d)} ${esc(V[d].map(x=>x[0]+' '+x[1]).join('、'))}"`:''}>${V[d]?mCell(V[d]):''}</td>`).join('')+`<td class="n">${xc(s)}</td><td class="n ${kc(s)?'':'red'}">${kc(s)||'未查'}</td></tr>`}).join('');
  return h+'</tbody></table></div>'}
 function vRules(){return '<h2>規則與假設</h2><div class="note"><ul>'+M.rules.map(r=>`<li>${r}</li>`).join('')+'</ul></div>'+
  ((M.versions||[]).length?'<h3 id="vlog">版本紀錄</h3><div class="tw vlog"><table><thead><tr><th class="c1">序號</th><th>日期</th><th>改了什麼</th></tr></thead><tbody>'+M.versions.map(v=>`<tr><td class="c1"><b>${esc(v.s)}</b></td><td>${esc(v.d)}</td><td class="vn">${esc(v.n)}</td></tr>`).join('')+'</tbody></table></div>':'')}
@@ -554,6 +572,16 @@ body.mob .ln{min-height:32px;display:inline-flex;align-items:center}
 .cal span.we{background:#f0f0f0}.cal span.fu{opacity:.45}.cal span.has{box-shadow:inset 0 0 0 2px var(--blue);cursor:pointer}
 .cal em{display:block;font-style:normal;color:var(--mu);font-size:.65rem}.cal .ac{display:inline}.cal .k-督,.cal .k-巡,.cal .k-查,.cal .k-到{font-size:.62rem;min-width:1.2em;margin:0}
 body.mob .msel{min-height:44px}
+@media (min-width:1301px){body:not(.mob) .kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.kpi.ck{background:#e3f4ea}.kpi.ck .v{color:#0a7a3e}
+.red,.red .ln{color:#d7263d!important;font-weight:800}
+.og th.gs,.og td.gs{border-left:4px solid var(--ink)}
+.og tr.grp th{font-size:.82rem;color:#fff;text-align:center;padding:8px 6px;border-bottom:0}
+.og th.gA{background:var(--blue)}.og th.gB{background:#f29400}.og th.gC{background:#0a7a3e}
+.og th.a{background:#e8f0fa;color:var(--blue)}.og th.b{background:#fff3e0;color:#a85d00}.og th.k{background:#e3f4ea;color:#0a7a3e}
+.og td.a{background:#f7faff}.og td.b{background:#fffaf2}.og td.k{background:#f5fbf7}.og tr.tot td.a,.og tr.tot td.b,.og tr.tot td.k{background:var(--gray)}
+.pbar.pb i{background:#f29400}.pbar.pk i{background:#0a7a3e}
+.mr.ma,.mr.mb,.mr.mk{border-left:5px solid;padding-left:8px;margin:4px 0;border-radius:4px;background:#fff}.mr.ma{border-color:var(--blue)}.mr.mb{border-color:#f29400}.mr.mk{border-color:#0a7a3e}
+.mr.ma .k{background:var(--blue);color:#fff}.mr.mb .k{background:#f29400;color:#fff}.mr.mk .k{background:#0a7a3e;color:#fff}
 .vlog td.vn{white-space:normal;min-width:260px}.vp{cursor:pointer}
 """
 
@@ -613,7 +641,8 @@ def render_nordic(A, B, photos, notes, offices, outdir, m1, asof_ts, rng, cov):
         "B級：每月 2 次且不可密集，累計到所選週的週日（或資料截止日）。間隔天數本身不算密集（隔 1 天也可以）；<b>當月所有巡補都在同一週，之後整月沒再巡補＝密集</b>；月份未結束時只標「密集風險（待觀察）」，月底後定案。達成＝≥2 次且分布在 ≥2 週。「尚缺」＝只到 1 次＋未到。",
         "訪員備註：巡補回報 Excel 的「備註」欄（訪員寫的缺貨、下單、在途等事項），依門市／日期顯示；同店同日相同內容只留一則。",
         f"照片：只用巡補回報 Excel 內嵌的「啤酒」冰箱陳列欄照片，未逐張下載原圖；同店同日相同照片只留一張。已有照片的日期／營業所：{esc(cov)}。",
-        "月總覽：工作管理中店家型態＝全聯社、任務狀態＝完成的所有任務，依打卡日期顯示；工作流程含「督導」（【全聯/美廉】督導跟訪）＝督、含「巡補回報」＝巡（同一筆巡補任務裡附帶的查核不另標）、獨立的查核任務（沒有巡補回報）＝查，三者都沒有（只有到站打卡＋必填訪店紀錄等）＝到；同一人同一天多筆合併（如「督巡」），同一天 2 位以上訪員都列出。月總覽只是顯示，不影響 A/B 達成計算（同店同日仍算 1 次）。",
+        "月總覽：工作管理中店家型態＝全聯社、任務狀態＝完成的所有任務，依打卡日期顯示；工作流程含「督導」（【全聯/美廉】督導跟訪）＝督、含「巡補回報」＝巡、含「查核」＝查（巡補任務裡附帶的查核也顯示，例「巡查」），三者都沒有（只有到站打卡＋必填訪店紀錄等）＝到；同一人同一天多筆合併（如「巡查」「督巡查」），同一天 2 位以上訪員都列出。月總覽只是顯示，不影響 A/B 達成計算（同店同日仍算 1 次）。",
+        "<b>查核</b>：每家店每月至少 1 次查核，連鎖超市A、B 都一樣；F 級沒有規定（F 級門市不在本報表範圍，不計入應查核）。判定＝工作管理「工作流程」含「查核」（「全聯社」查核）且任務狀態＝完成，<b>巡補任務裡附帶的查核項目也算</b>；同店同日多人只算 1 次；累計到所選週的週日（或資料截止日）。",
         "操作：底線數字、卡片、表格列都能點；上方麵包屑可跳回任一步，「← 返回上一步」、Esc 或瀏覽器上一頁都能回到上一步。",
     ]
     meta = dict(asof=asof_ts[:16], asofd=iso(asof), mend=iso(m_end), offices=offices, rules=rules, weeks=weeks,
@@ -693,6 +722,10 @@ def main():
     acts, flows = load_acts(wm)
     for s in stores.values():
         s['act'] = {x: v for x, v in acts.get(s['code'], {}).items() if m1 <= x <= asof}
+    ab = {c for c, s in stores.items()}
+    ck_all = {c for c, s in stores.items() if any('查' in cs_ for x, pp in s['act'].items() for cs_ in pp.values())}
+    ck_only = {c for c, x in CK_ONLY if c in ab and m1 <= x <= asof}
+    print(json.dumps(dict(ck_need=len(ab), ck_all=len(ck_all), ck_only=len(ck_only)), ensure_ascii=False))
     if opts.get('flows'):
         for (k, c), n in sorted(flows.items(), key=lambda x: -x[1]):
             print('FLOW', c, n, k)
