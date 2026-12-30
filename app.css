@@ -133,3 +133,4 @@ body.mob .ln{min-height:32px;display:inline-flex;align-items:center}
 .cal span.we{background:#f0f0f0}.cal span.fu{opacity:.45}.cal span.has{box-shadow:inset 0 0 0 2px var(--blue);cursor:pointer}
 .cal em{display:block;font-style:normal;color:var(--mu);font-size:.65rem}.cal .ac{display:inline}.cal .k-督,.cal .k-巡,.cal .k-查,.cal .k-到{font-size:.62rem;min-width:1.2em;margin:0}
 body.mob .msel{min-height:44px}
+.vlog td.vn{white-space:normal;min-width:260px}.vp{cursor:pointer}

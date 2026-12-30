@@ -182,7 +182,8 @@ function vMonth(st){
  h+=L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m));return `<tr><td class="c1">${ln('<b>'+esc(s.n)+'</b>',{v:'store',c:s.c})}</td><td>${so(s.o)}</td><td>${s.lv}</td><td>${esc(s.m)}</td>`+
   days.map(d=>`<td class="dc ${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}' title="${md(d)} ${esc(V[d].map(x=>x[0]+' '+x[1]).join('、'))}"`:''}>${V[d]?mCell(V[d]):''}</td>`).join('')+`<td class="n">${xc(s)}</td></tr>`}).join('');
  return h+'</tbody></table></div>'}
-function vRules(){return '<h2>規則與假設</h2><div class="note"><ul>'+M.rules.map(r=>`<li>${r}</li>`).join('')+'</ul></div>'}
+function vRules(){return '<h2>規則與假設</h2><div class="note"><ul>'+M.rules.map(r=>`<li>${r}</li>`).join('')+'</ul></div>'+
+ ((M.versions||[]).length?'<h3 id="vlog">版本紀錄</h3><div class="tw vlog"><table><thead><tr><th class="c1">序號</th><th>日期</th><th>改了什麼</th></tr></thead><tbody>'+M.versions.map(v=>`<tr><td class="c1"><b>${esc(v.s)}</b></td><td>${esc(v.d)}</td><td class="vn">${esc(v.n)}</td></tr>`).join('')+'</tbody></table></div>':'')}
 function render(){const st=dec(location.hash);CUR=st;W=WM[st.w];track(location.hash||enc(st));
  const V={home:vHome,month:vMonth,list:vList,store:vStore,photos:vPhotos,notes:vNotes,rules:vRules}[st.v]||vHome;$('main').innerHTML=V(st);
  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.v&&(st.v==='month'||((b.dataset.st||'')===(st.st||'')&&(!b.dataset.lv||b.dataset.lv===(st.lv||'A'))))));
@@ -200,6 +201,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{const s=e.target.closest('.msel');if(s)go({...JSON.parse(s.dataset.st),m:s.value})});
 $('.back').onclick=()=>{if(STK.length>1)history.back()};
 $('.brand').onclick=()=>go({v:'home'});
+if($('.vp'))$('.vp').onclick=()=>go({v:'rules'});
 document.addEventListener('keydown',e=>{const z=$('#zoom');if(z&&e.key==='ArrowRight')zStep(1);else if(z&&e.key==='ArrowLeft')zStep(-1);else if(e.key==='Escape'){if(z)z.remove();else if(STK.length>1)history.back()}});
 window.addEventListener('hashchange',render);
 if(!location.hash){STK=[];history.replaceState(null,'',enc(CUR))}render();

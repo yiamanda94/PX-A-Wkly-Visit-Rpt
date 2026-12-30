@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """全聯A/B級巡補週進度報表產生程式
-用法：py -I build_report.py <工作管理.xlsx> <客戶資料.xlsx> <週一 YYYY-MM-DD> <輸出資料夾> <巡補回報.xlsx>... [--style=nordic|classic] [--ver=v0.3]
+用法：py -I build_report.py <工作管理.xlsx> <客戶資料.xlsx> <週一 YYYY-MM-DD> <輸出資料夾> <巡補回報.xlsx>... [--note="這版改了什麼"]（給 --note 就新增版本序號＝版本紀錄.json 最大序號+1；沒給就沿用最新序號重產）
 classic＝比照打卡異常檢核工具版面（v0.1）；nordic＝北歐量販風、數字可點選下鑽、麵包屑與返回上一步（v0.2）
 """
 import sys, os, re, html, json, hashlib, zipfile, datetime as dt, collections
@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import openpyxl
 
 VER = 'v0.1'
+VERLIST = []
 OFFICE_ORDER = ['景美', '新店', '七堵', '中正', '三重', '三峽', '板橋', '蘆洲', '中和', '艋舺', '士林', '大安', '土城', '新莊', '行銷課']
 DENSE_DAYS = 7          # 已停用（v0.3 起 B級密集改依「同一週」判定，見 b_status）
 FLOW_KEY = '「全聯社」巡補回報'
@@ -462,7 +463,8 @@ function vMonth(st){
  h+=L.map(s=>{const V=Object.fromEntries(vIn(s,mo,st.m));return `<tr><td class="c1">${ln('<b>'+esc(s.n)+'</b>',{v:'store',c:s.c})}</td><td>${so(s.o)}</td><td>${s.lv}</td><td>${esc(s.m)}</td>`+
   days.map(d=>`<td class="dc ${cls(d)} ${V[d]?'has':''}" ${V[d]?`data-go='${goS(s,d)}' title="${md(d)} ${esc(V[d].map(x=>x[0]+' '+x[1]).join('、'))}"`:''}>${V[d]?mCell(V[d]):''}</td>`).join('')+`<td class="n">${xc(s)}</td></tr>`}).join('');
  return h+'</tbody></table></div>'}
-function vRules(){return '<h2>規則與假設</h2><div class="note"><ul>'+M.rules.map(r=>`<li>${r}</li>`).join('')+'</ul></div>'}
+function vRules(){return '<h2>規則與假設</h2><div class="note"><ul>'+M.rules.map(r=>`<li>${r}</li>`).join('')+'</ul></div>'+
+ ((M.versions||[]).length?'<h3 id="vlog">版本紀錄</h3><div class="tw vlog"><table><thead><tr><th class="c1">序號</th><th>日期</th><th>改了什麼</th></tr></thead><tbody>'+M.versions.map(v=>`<tr><td class="c1"><b>${esc(v.s)}</b></td><td>${esc(v.d)}</td><td class="vn">${esc(v.n)}</td></tr>`).join('')+'</tbody></table></div>':'')}
 function render(){const st=dec(location.hash);CUR=st;W=WM[st.w];track(location.hash||enc(st));
  const V={home:vHome,month:vMonth,list:vList,store:vStore,photos:vPhotos,notes:vNotes,rules:vRules}[st.v]||vHome;$('main').innerHTML=V(st);
  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.v&&(st.v==='month'||((b.dataset.st||'')===(st.st||'')&&(!b.dataset.lv||b.dataset.lv===(st.lv||'A'))))));
@@ -480,6 +482,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{const s=e.target.closest('.msel');if(s)go({...JSON.parse(s.dataset.st),m:s.value})});
 $('.back').onclick=()=>{if(STK.length>1)history.back()};
 $('.brand').onclick=()=>go({v:'home'});
+if($('.vp'))$('.vp').onclick=()=>go({v:'rules'});
 document.addEventListener('keydown',e=>{const z=$('#zoom');if(z&&e.key==='ArrowRight')zStep(1);else if(z&&e.key==='ArrowLeft')zStep(-1);else if(e.key==='Escape'){if(z)z.remove();else if(STK.length>1)history.back()}});
 window.addEventListener('hashchange',render);
 if(!location.hash){STK=[];history.replaceState(null,'',enc(CUR))}render();
@@ -551,6 +554,7 @@ body.mob .ln{min-height:32px;display:inline-flex;align-items:center}
 .cal span.we{background:#f0f0f0}.cal span.fu{opacity:.45}.cal span.has{box-shadow:inset 0 0 0 2px var(--blue);cursor:pointer}
 .cal em{display:block;font-style:normal;color:var(--mu);font-size:.65rem}.cal .ac{display:inline}.cal .k-督,.cal .k-巡,.cal .k-查,.cal .k-到{font-size:.62rem;min-width:1.2em;margin:0}
 body.mob .msel{min-height:44px}
+.vlog td.vn{white-space:normal;min-width:260px}.vp{cursor:pointer}
 """
 
 
@@ -612,7 +616,8 @@ def render_nordic(A, B, photos, notes, offices, outdir, m1, asof_ts, rng, cov):
         "月總覽：工作管理中店家型態＝全聯社、任務狀態＝完成的所有任務，依打卡日期顯示；工作流程含「督導」（【全聯/美廉】督導跟訪）＝督、含「巡補回報」＝巡（同一筆巡補任務裡附帶的查核不另標）、獨立的查核任務（沒有巡補回報）＝查，三者都沒有（只有到站打卡＋必填訪店紀錄等）＝到；同一人同一天多筆合併（如「督巡」），同一天 2 位以上訪員都列出。月總覽只是顯示，不影響 A/B 達成計算（同店同日仍算 1 次）。",
         "操作：底線數字、卡片、表格列都能點；上方麵包屑可跳回任一步，「← 返回上一步」、Esc 或瀏覽器上一頁都能回到上一步。",
     ]
-    meta = dict(asof=asof_ts[:16], asofd=iso(asof), mend=iso(m_end), offices=offices, rules=rules, weeks=weeks)
+    meta = dict(asof=asof_ts[:16], asofd=iso(asof), mend=iso(m_end), offices=offices, rules=rules, weeks=weeks,
+                versions=[dict(s='#%03d' % v['seq'], d=v['date'], n=v['note']) for v in reversed(VERLIST)])
     data = json.dumps(dict(stores=stores, photos=ph, notes=nt, meta=meta), ensure_ascii=False).replace('</', '<\\/')
     gen = dt.datetime.now().strftime('%Y/%m/%d %H:%M')
     with open(os.path.join(outdir, 'data.js'), 'w', encoding='utf-8') as f:
@@ -640,13 +645,24 @@ def render_nordic(A, B, photos, notes, offices, outdir, m1, asof_ts, rng, cov):
                 f'<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0058a3">'
                 f'<title>全聯巡補週進度{"（手機版）" if mob else ""} {VER}</title><link rel="stylesheet" href="app.css?v={stamp}"></head><body{" class=mob" if mob else ""}>'
                 f'{tip}<div class="top"><div class="bar1"><span class="brand">全聯巡補週進度</span><span class="vp">{VER}</span>'
-                f'<span class="meta">資料截至 {esc(asof_ts[:16])}｜產出 {gen}</span><span class="sp"></span>{rules}{sw}<div class="nav">{navh}</div></div>'
+                f'<span class="meta">{VER}｜{esc(VERLIST[-1]["date"]) if VERLIST else gen}　·　資料截至 {esc(asof_ts[:16])}</span><span class="sp"></span>{rules}{sw}<div class="nav">{navh}</div></div>'
                 f'<div class="bar2"><div class="wsel"><span class="lb">週別</span>{wbtn}</div></div>'
                 '<div class="bar2"><button class="back">← 返回</button><div class="crumb"></div></div></div>'
                 f'<main></main><script src="data.js?v={stamp}"></script><script src="app.js?v={stamp}"></script></body></html>')
     for name, mob in (('index.html', False), ('m.html', True)):
         with open(os.path.join(outdir, name), 'w', encoding='utf-8') as f:
             f.write(shell(mob))
+    # 本機交付檔（單一 HTML，內嵌 CSS／資料／程式；照片仍引用同資料夾的 照片/）：日期＋檔名＋序號
+    if VERLIST:
+        seq = '%03d' % VERLIST[-1]['seq']; ymd = dt.date.today().strftime('%Y%m%d')
+        js = 'window.PXDATA=' + data + ';\n' + NORDIC_JS.replace('</', '<\\/')
+        for nm, mob in ((f'{ymd}_全聯巡補週進度_{seq}.html', False), (f'{ymd}_全聯巡補週進度_手機版_{seq}.html', True)):
+            h = shell(mob).replace(f'<link rel="stylesheet" href="app.css?v={stamp}">', f'<style>{NORDIC_CSS}</style>')
+            h = h.replace(f'<script src="data.js?v={stamp}"></script><script src="app.js?v={stamp}"></script>', f'<script>{js}</script>')
+            h = h.replace('href="m.html"', f'href="{ymd}_全聯巡補週進度_手機版_{seq}.html"').replace("'m.html'", f"'{ymd}_全聯巡補週進度_手機版_{seq}.html'")
+            h = h.replace('href="index.html"', f'href="{ymd}_全聯巡補週進度_{seq}.html"').replace("'index.html'", f"'{ymd}_全聯巡補週進度_{seq}.html'")
+            with open(os.path.join(outdir, nm), 'w', encoding='utf-8') as f:
+                f.write(h)
     fn = os.path.join(outdir, 'index.html')
     return fn, weeks
 
@@ -656,7 +672,16 @@ def main():
     opts = {a[2:].split('=', 1)[0]: a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--') and '=' in a}
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     style = opts.get('style', 'nordic')    # nordic（預設）＝北歐量販風＋點選連動（v0.2 起）；classic＝比照打卡異常檢核（v0.1）
-    VER = opts.get('ver', VER)
+    # 版本序號（北部營業處編排喜好）：讀 版本紀錄.json，給 --note 就新增一版（最大序號 +1），沒給就沿用最新一版重產
+    vpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), '版本紀錄.json')
+    VERS = json.load(open(vpath, encoding='utf-8')) if os.path.exists(vpath) else []
+    if opts.get('note'):
+        VERS.append(dict(seq=max([v['seq'] for v in VERS] or [0]) + 1, date=dt.datetime.now().strftime('%Y/%m/%d %H:%M'), note=opts['note']))
+        with open(vpath, 'w', encoding='utf-8') as f:
+            f.write('[\n' + ',\n'.join('  ' + json.dumps(v, ensure_ascii=False) for v in VERS) + '\n]\n')
+    global VERLIST
+    VERLIST = VERS
+    VER = '#%03d' % VERS[-1]['seq'] if VERS else opts.get('ver', VER)
     wm, cu, mon, outdir = args[0:4]
     xls = args[4:]
     mon = dt.date.fromisoformat(mon); fri = mon + dt.timedelta(days=4); sun = mon + dt.timedelta(days=6)
